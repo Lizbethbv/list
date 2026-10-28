@@ -2,8 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
-
+import { supabase } from "../lib/supabase";
 type Listing = {
   id: string;
   title: string;
@@ -241,10 +240,9 @@ export default function Home() {
     ).filter(Boolean),
   ];
 
+ const filteredListings = listings.filter((listing) => {
   const now = new Date();
-
-  const filteredListings = listings.filter((listing) => {
-    const matchesSearch =
+  const matchesSearch =
       `${listing.title} ${listing.address ?? ""} ${listing.city} ${listing.category} ${listing.description ?? ""}`
         .toLowerCase()
         .includes(search.toLowerCase().trim());
