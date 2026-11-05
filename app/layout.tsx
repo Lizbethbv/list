@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-
+import Link from "next/link";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -23,7 +23,51 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+
+
+
+
+
+      
+      <body className="min-h-full flex flex-col bg-[#faf7f0] text-[#24231f]">
+        <header className="sticky top-0 z-50 border-b border-[#e8e1d5] bg-[#faf7f0]/95 backdrop-blur-md">
+          <nav className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-4 sm:px-8">
+            <Link href="/" className="group flex flex-col">
+              <span className="text-2xl font-bold tracking-[0.18em] transition-colors group-hover:text-[#D4AF37]">
+                LIZT<span className="text-[#D4AF37]">.</span>
+              </span>
+              <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.2em] text-[#80652f]">
+                 Your city. Your plans. Your LIZT.
+              </span>
+            </Link>
+
+            <div className="flex items-center gap-5 sm:gap-8">
+              <Link
+                href="/"
+                className="text-sm font-medium text-[#706e67] transition-colors hover:text-[#D4AF37]"
+              >
+                Discover
+              </Link>
+              <Link
+                href="/saved"
+                className="flex items-center gap-2 text-sm font-medium text-[#706e67] transition-colors hover:text-[#D4AF37]"
+              >
+                <span aria-hidden="true">♡</span>
+                <span>Saved</span>
+              </Link>
+            </div>
+          </nav>
+        </header>
+
+        {children}
+      </body>
+
+    
+    
+    
+    
+    
+    
     </html>
   );
 }
