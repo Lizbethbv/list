@@ -1,25 +1,16 @@
-
 "use client";
+
 import { Suspense, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-type Listing = {
-  id: string;
-  title: string;
-  description: string | null;
-  image_url: string | null;
-  category: string;
-  listing_type: "event" | "deal";
-  start_at: string | null;
-  end_at: string | null;
-  price_type: "free" | "paid" | "unknown";
-  price_min: number | null;
-  price_max: number | null;
-  address: string | null;
-  city: string;
-  source_url: string | null;
-};
+import { hasExpired, toggleSavedId, useSavedIds } from "@/lib/saved";
+import {
+  formatLocation,
+  type Listing as ListingRow,
+} from "@/lib/listings";
+
+type Listing = Omit<ListingRow, "status" | "categories">;
 
 function formatEventDate(date: string | null) {
   if (!date) return "Date to be announced";
@@ -51,28 +42,9 @@ function formatPrice(listing: Listing) {
 
 function EventDetailsContent() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
+  const { savedIds } = useSavedIds();
 
   const [listing, setListing] = useState<Listing | null>(null);
-  const [isSaved, setIsSaved] = useState(false);
-  const toggleSaved = () => {
-    if (!listing) return;
-
-    const savedIds: string[] = JSON.parse(
-        localStorage.getItem("lizt-saved-events") || "[]"
-    );
-
-    let updatedIds: string[];
-
-    if (savedIds.includes(listing.id)) {
-        updatedIds = savedIds.filter((id) => id !== listing.id);
-    } else {
-        updatedIds = [...savedIds, listing.id];
-    }
-
-    localStorage.setItem("lizt-saved-events", JSON.stringify(updatedIds));
-    setIsSaved(updatedIds.includes(listing.id));
-    };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -102,15 +74,7 @@ function EventDetailsContent() {
       loadListing();
     }
   }, [params.id]);
-  useEffect(() => {
-    if (!listing) return;
 
-    const savedIds: string[] = JSON.parse(
-        localStorage.getItem("lizt-saved-events") || "[]"
-    );
-
-    setIsSaved(savedIds.includes(listing.id));
-    }, [listing]);
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f0] text-[#24231f]">
@@ -126,40 +90,42 @@ function EventDetailsContent() {
         <h1 className="mt-4 text-2xl font-semibold">
           {error || "Listing not found"}
         </h1>
-        <button
-          onClick={() => router.push("/")}
-          className="mt-6 rounded-full bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#24231f] hover:opacity-90"
+        <Link
+          href="/"
+          className="mt-6 inline-block rounded-full bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#24231f] hover:opacity-90"
         >
           Back to discover
-        </button>
+        </Link>
       </main>
     );
   }
 
+  const isSaved = savedIds.includes(listing.id);
+  const ended = hasExpired(listing);
+
   return (
     <main className="min-h-screen bg-[#faf7f0] text-[#24231f]">
-      <header className="border-b border-[#e8e1d5] bg-[#faf7f0]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-          <Link
-            href="/"
-            className="text-2xl font-bold tracking-[0.18em]"
-          >
-            LIZT<span className="text-[#D4AF37]">.</span>
-          </Link>
-
-          <Link
-            href="/"
-            className="text-sm font-medium text-[#706e67] transition hover:text-[#D4AF37]"
-          >
-            ← Discover more
-          </Link>
-        </div>
-      </header>
-
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-        <p className="mb-5 text-xs font-bold uppercase tracking-[0.25em] text-[#9b7935]">
+        <Link
+          href="/"
+          className="text-sm font-medium text-[#80652f] hover:underline"
+        >
+          ← Discover more
+        </Link>
+
+        <p className="mb-5 mt-6 text-xs font-bold uppercase tracking-[0.25em] text-[#9b7935]">
           Atlanta · {listing.category}
         </p>
+
+        {ended && (
+          <p className="mb-6 rounded-2xl border border-[#e8dfcc] bg-white px-5 py-4 text-sm text-[#706e67]">
+            This {listing.listing_type === "deal" ? "deal" : "event"} has
+            already ended.{" "}
+            <Link href="/" className="font-semibold text-[#80652f] underline">
+              See what&apos;s coming up
+            </Link>
+          </p>
+        )}
 
         {listing.image_url && (
           <div className="mb-8 h-64 overflow-hidden rounded-2xl bg-[#eee8dc] sm:h-96">
@@ -183,10 +149,17 @@ function EventDetailsContent() {
                 </h1>
 
                 <button
-                    onClick={toggleSaved}
-                    className="w-fit shrink-0 rounded-full border border-[#D4AF37] px-5 py-3 text-sm font-medium text-[#24231f] transition hover:bg-[#D4AF37] hover:text-white"
+                    onClick={() => toggleSavedId(listing.id)}
+                    aria-pressed={isSaved}
+                    className={`w-fit shrink-0 rounded-full border border-[#D4AF37] px-5 py-3 text-sm font-medium transition hover:bg-[#D4AF37] hover:text-white ${
+                      isSaved ? "bg-[#D4AF37] text-white" : "text-[#24231f]"
+                    }`}
                 >
-                    {isSaved ? "♥ Saved" : "♡ Save Event"}
+                    {isSaved
+                      ? "♥ Saved"
+                      : listing.listing_type === "deal"
+                        ? "♡ Save Deal"
+                        : "♡ Save Event"}
                 </button>
             </div>
 
@@ -210,9 +183,7 @@ function EventDetailsContent() {
             <div className="mt-8 border-t border-[#e8e1d5] pt-6">
               <h2 className="text-lg font-semibold">Where</h2>
               <p className="mt-2 text-sm leading-6 text-[#706e67]">
-                {listing.address
-                  ? `${listing.address}, ${listing.city}`
-                  : listing.city}
+                {formatLocation(listing)}
               </p>
             </div>
           </section>

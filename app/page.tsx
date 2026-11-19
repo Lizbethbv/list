@@ -1,24 +1,18 @@
 
 "use client";
-
+import { CATEGORY_OPTIONS } from "@/lib/categories";
 import { useEffect, useState } from "react";
-import { supabase } from "../lib/supabase";
-type Listing = {
-  id: string;
-  title: string;
-  description: string | null;
-  category: string;
-  listing_type: "event" | "deal";
-  start_at: string | null;
-  end_at: string | null;
-  price_type: "free" | "paid" | "unknown";
-  price_min: number | null;
-  price_max: number | null;
-  address: string | null;
-  city: string;
-  status: string;
-  source_url: string | null;
-};
+import { supabase } from "@/lib/supabase";
+import { hasExpired, toggleSavedId, useSavedIds } from "@/lib/saved";
+import {
+  formatLocation,
+  listingCategories,
+  useNow,
+  type Listing as ListingRow,
+} from "@/lib/listings";
+import Link from "next/link";
+
+type Listing = Omit<ListingRow, "image_url">;
 
 const shortcuts = [
   "Today",
@@ -61,25 +55,6 @@ function isSameDay(first: Date, second: Date) {
     first.getMonth() === second.getMonth() &&
     first.getDate() === second.getDate()
   );
-}
-
-function hasExpired(listing: Listing, now: Date) {
-  if (listing.end_at) {
-    const end = new Date(listing.end_at);
-    if (!Number.isNaN(end.getTime())) {
-      return end.getTime() < now.getTime();
-    }
-  }
-
-  if (listing.listing_type === "event" && listing.start_at) {
-    const start = new Date(listing.start_at);
-
-    if (!Number.isNaN(start.getTime())) {
-      return startOfDay(start).getTime() < startOfDay(now).getTime();
-    }
-  }
-
-  return false;
 }
 
 function matchesDate(listing: Listing, filter: string, now: Date) {
@@ -136,44 +111,21 @@ export default function Home() {
   const [budget, setBudget] = useState("Everything");
   const [category, setCategory] = useState("All");
   const [dateFilter, setDateFilter] = useState("Everything");
-  const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [savedLoaded, setSavedLoaded] = useState(false);
-  const [showSavedOnly, setShowSavedOnly] = useState(false);
+  const { savedIds } = useSavedIds();
   const [selectedListing, setSelectedListing] =
     useState<Listing | null>(null);
 
-  // Restore saved listings from this browser.
+  // Close the details pop-up with the Escape key.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("lizt-saved-events");
+    if (!selectedListing) return;
 
-      if (stored) {
-        const parsed: unknown = JSON.parse(stored);
-
-        if (
-          Array.isArray(parsed) &&
-          parsed.every((id) => typeof id === "string")
-        ) {
-          setSavedIds(parsed);
-        }
-      }
-    } catch {
-      console.error("Could not load saved LIZT listings.");
-    } finally {
-      setSavedLoaded(true);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedListing(null);
     }
-  }, []);
 
-  // Persist saved listings when the list changes.
-  useEffect(() => {
-    if (!savedLoaded) return;
-
-    try {
-      localStorage.setItem("lizt-saved-events", JSON.stringify(savedIds));
-    } catch {
-      console.error("Could not save LIZT listings in this browser.");
-    }
-  }, [savedIds, savedLoaded]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedListing]);
 
   // Fetch approved listings from Supabase.
   useEffect(() => {
@@ -181,7 +133,7 @@ export default function Home() {
       const { data, error } = await supabase
         .from("listings")
         .select(
-          "id, title, description, category, listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url"
+          "id, title, description, category, categories,listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url"
         )
         .eq("status", "approved")
         .order("start_at", {
@@ -201,17 +153,7 @@ export default function Home() {
     loadListings();
   }, []);
 
-  function toggleSaved(id: string) {
-    setSavedIds((current) =>
-      current.includes(id)
-        ? current.filter((savedId) => savedId !== id)
-        : [...current, id]
-    );
-  }
-
   function handleShortcut(item: string) {
-    setShowSavedOnly(false);
-
     if (item === "Free things to do") {
       setBudget("Free");
       setDateFilter("Everything");
@@ -230,22 +172,26 @@ export default function Home() {
     setBudget("Everything");
     setCategory("All");
     setDateFilter("Everything");
-    setShowSavedOnly(false);
   }
 
-  const categories = [
-    "All",
-    ...Array.from(
-      new Set(listings.map((listing) => listing.category))
-    ).filter(Boolean),
-  ];
+  const categories = CATEGORY_OPTIONS;
+  const now = useNow();
+  const query = search.toLowerCase().trim();
 
- const filteredListings = listings.filter((listing) => {
-  const now = new Date();
-  const matchesSearch =
-      `${listing.title} ${listing.address ?? ""} ${listing.city} ${listing.category} ${listing.description ?? ""}`
-        .toLowerCase()
-        .includes(search.toLowerCase().trim());
+  const filteredListings = listings.filter((listing) => {
+    if (!now) return false;
+
+    const matchesSearch = [
+      listing.title,
+      listing.address,
+      listing.city,
+      ...listingCategories(listing),
+      listing.description,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
 
     const matchesBudget =
       budget === "Everything" ||
@@ -255,54 +201,19 @@ export default function Home() {
           (listing.price_max !== null && listing.price_max < 25)));
 
     const matchesCategory =
-      category === "All" || listing.category === category;
-
-    const matchesSelectedDate =
-      matchesDate(listing, dateFilter, now);
-
-    const matchesSaved =
-      !showSavedOnly || savedIds.includes(listing.id);
+      category === "All" || listingCategories(listing).includes(category);
 
     return (
       matchesSearch &&
       matchesBudget &&
       matchesCategory &&
-      matchesSelectedDate &&
-      matchesSaved &&
+      matchesDate(listing, dateFilter, now) &&
       !hasExpired(listing, now)
     );
   });
 
   return (
     <main className="min-h-screen bg-[#faf9f6] text-[#24231f]">
-      <header className="border-b border-[#e9e5dc] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
-          <a href="/" className="text-3xl font-black tracking-tight">
-            LIZT<span className="text-[#b58b36]">.</span>
-          </a>
-
-          <span className="hidden text-sm text-gray-500 sm:block">
-            Your city. Your plans. Your LIZT.
-          </span>
-
-          <button
-            onClick={() => {
-              setShowSavedOnly((current) => !current);
-              document.getElementById("discover")?.scrollIntoView({
-                behavior: "smooth",
-              });
-            }}
-            className={`rounded-full border px-4 py-2.5 text-sm font-semibold transition ${
-              showSavedOnly
-                ? "border-[#24231f] bg-[#24231f] text-white"
-                : "border-[#e5e0d5] bg-white hover:border-[#b58b36]"
-            }`}
-          >
-            ♡ Saved ({savedIds.length})
-          </button>
-        </div>
-      </header>
-
       <section className="mx-auto max-w-6xl px-6 pb-14 pt-16 sm:pt-24">
         <p className="mb-5 text-xs font-bold uppercase tracking-[0.25em] text-[#987127]">
           ATLANTA, GEORGIA · YOUR CITY GUIDE
@@ -344,8 +255,8 @@ export default function Home() {
           {shortcuts.map((item) => {
             const active =
               item === "Free things to do"
-                ? budget === "Free" && !showSavedOnly
-                : dateFilter === item && !showSavedOnly;
+                ? budget === "Free"
+                : dateFilter === item;
 
             return (
               <button
@@ -373,15 +284,13 @@ export default function Home() {
             </p>
 
             <h2 className="text-3xl font-extrabold tracking-tight">
-              {showSavedOnly ? "Your saved plans." : "Find your kind of fun."}
+              Find your kind of fun.
             </h2>
 
             <p className="mt-2 text-sm text-[#706e67]">
-              {showSavedOnly
-                ? "Your bookmarked listings, all in one place."
-                : dateFilter === "Everything"
-                  ? "Discoveries from the LIZT database."
-                  : `Showing: ${dateFilter}`}
+              {dateFilter === "Everything"
+                ? "Discoveries from the LIZT database."
+                : `Showing: ${dateFilter}`}
             </p>
           </div>
 
@@ -475,7 +384,7 @@ export default function Home() {
                       {listing.listing_type === "deal" ? "✨" : "📍"}
 
                       <button
-                        onClick={() => toggleSaved(listing.id)}
+                        onClick={() => toggleSavedId(listing.id)}
                         aria-label={
                           isSaved ? "Remove saved listing" : "Save listing"
                         }
@@ -514,10 +423,7 @@ export default function Home() {
                       )}
 
                       <p className="mt-3 text-sm text-[#706e67]">
-                        📍{" "}
-                        {listing.address
-                          ? `${listing.address}, ${listing.city}`
-                          : listing.city}
+                        📍 {formatLocation(listing)}
                       </p>
 
                       <p className="mt-1 text-sm text-[#706e67]">
@@ -539,15 +445,11 @@ export default function Home() {
             {filteredListings.length === 0 && (
               <div className="rounded-3xl border border-dashed border-[#d8cfbd] px-5 py-16 text-center">
                 <p className="text-2xl font-semibold">
-                  {showSavedOnly
-                    ? "No saved plans yet."
-                    : "No plans found just yet."}
+                  No plans found just yet.
                 </p>
 
                 <p className="mt-2 text-sm text-[#706e67]">
-                  {showSavedOnly
-                    ? "Tap the heart on any listing to save it here."
-                    : "Try another date, search term, category, or budget."}
+                  Try another date, search term, category, or budget.
                 </p>
 
                 <button
@@ -603,18 +505,13 @@ export default function Home() {
             )}
 
             <div className="mt-5 space-y-3 text-sm text-[#706e67]">
-              <p>
-                📍{" "}
-                {selectedListing.address
-                  ? `${selectedListing.address}, ${selectedListing.city}`
-                  : selectedListing.city}
-              </p>
+              <p>📍 {formatLocation(selectedListing)}</p>
               <p>🕒 {getTimeLabel(selectedListing)}</p>
             </div>
 
             <div className="mt-7 flex flex-col gap-3">
               <button
-                onClick={() => toggleSaved(selectedListing.id)}
+                onClick={() => toggleSavedId(selectedListing.id)}
                 className="rounded-xl border border-[#e5e0d5] px-5 py-3 font-semibold transition hover:border-[#b58b36] hover:bg-[#faf9f6]"
               >
                 {savedIds.includes(selectedListing.id)
@@ -633,9 +530,16 @@ export default function Home() {
                 </a>
               )}
 
+              <Link
+                href={`/events/${selectedListing.id}`}
+                className="rounded-xl border border-[#e5e0d5] px-5 py-3 text-center font-semibold transition hover:border-[#b58b36] hover:bg-[#faf9f6]"
+              >
+                Open full page →
+              </Link>
+
               <button
                 onClick={() => setSelectedListing(null)}
-                className="rounded-xl border border-[#e5e0d5] px-5 py-3 font-semibold hover:bg-[#faf9f6]"
+                className="rounded-xl px-5 py-3 font-semibold text-[#706e67] hover:bg-[#faf9f6]"
               >
                 Back to LIZT
               </button>
