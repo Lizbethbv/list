@@ -9,7 +9,7 @@ function scatter(index: number, step: number) {
 }
 
 const FLAKES = Array.from({ length: COUNT }, (_, index) => {
-  const size = 3 + scatter(index, 0.618) * 3;
+  const size = 3.5 + scatter(index, 0.618) * 3.5;
   const duration = 20 + scatter(index, 0.414) * 16;
 
   return {
@@ -20,7 +20,7 @@ const FLAKES = Array.from({ length: COUNT }, (_, index) => {
     // Negative, so snow is already mid-air when the page opens.
     animationDelay: `-${(scatter(index, 0.5698) * duration).toFixed(2)}s`,
     "--drift": `${((scatter(index, 0.3247) - 0.5) * 120).toFixed(1)}px`,
-    "--strength": (0.65 + scatter(index, 0.2361) * 0.35).toFixed(2),
+    "--strength": (0.85 + scatter(index, 0.2361) * 0.15).toFixed(2),
   } as React.CSSProperties;
 });
 
