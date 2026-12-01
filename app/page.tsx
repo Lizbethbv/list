@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/lib/categories";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChip } from "@/components/filter-chip";
+import { HolidayBanner } from "@/components/holiday-banner";
 import { HomeHero } from "@/components/home-hero";
 import { HomeSection } from "@/components/home-section";
 import { ChevronDownIcon, SearchIcon } from "@/components/icons";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/listings";
 import { useProfile } from "@/lib/profile";
 import { hasExpired } from "@/lib/saved";
+import { SEASONAL } from "@/lib/seasonal";
 import { supabase } from "@/lib/supabase";
 
 const FOR_YOU = "For you";
@@ -347,6 +349,17 @@ export default function Home() {
           ))}
         </div>
       </HomeHero>
+
+      {SEASONAL.holidayBanner && (
+        <HolidayBanner
+          hasHolidayPlans={waiting || liveCategories.has("Holiday")}
+          onExplore={() => {
+            showEverything();
+            setCategory("Holiday");
+            scrollToDiscover();
+          }}
+        />
+      )}
 
       {sections.map(({ title, description, listings: items }) => (
         <HomeSection

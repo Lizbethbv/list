@@ -3,6 +3,9 @@ import { Bodoni_Moda, Geist } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
 import { MobileNav, NavLinks } from "@/components/nav-links";
+import { SantaHat } from "@/components/santa-hat";
+import { Snowfall } from "@/components/snowfall";
+import { SEASONAL } from "@/lib/seasonal";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,8 +46,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <header className="sticky top-0 z-40 border-b border-sand bg-ivory/95 backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-6 px-5 sm:px-8 md:h-16">
-            <Link href="/" aria-label="LIZT home">
+            <Link href="/" aria-label="LIZT home" className="relative">
               <Wordmark className="text-2xl" />
+              {SEASONAL.santaHat && <SantaHat />}
             </Link>
             <NavLinks />
             <span className="text-xs text-muted md:hidden">Atlanta</span>
@@ -61,6 +65,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </footer>
 
         <MobileNav />
+
+        {SEASONAL.snow && <Snowfall />}
       </body>
     </html>
   );

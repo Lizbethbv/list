@@ -1,0 +1,51 @@
+/* Behind everything on the page, above only the ivory background. */
+.lizt-snow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+
+/* White, with a soft charcoal shadow so it can be seen on ivory. */
+.lizt-snowflake {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 3px rgb(58 56 51 / 0.38);
+  opacity: var(--strength);
+  animation: lizt-snowfall linear infinite;
+}
+
+@keyframes lizt-snowfall {
+  from {
+    transform: translate3d(0, -5vh, 0);
+  }
+  50% {
+    transform: translate3d(var(--drift), 50vh, 0);
+  }
+  to {
+    transform: translate3d(0, 105vh, 0);
+  }
+}
+
+/* Half as much snow on phones. */
+@media (max-width: 639px) {
+  .lizt-snowflake:nth-child(even) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lizt-snow {
+    display: none;
+  }
+}
+
+@media print {
+  .lizt-snow {
+    display: none;
+  }
+}
