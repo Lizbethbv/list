@@ -3,43 +3,36 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  CalendarIcon,
+  CompassIcon,
+  HeartIcon,
+  PlanIcon,
+  UserIcon,
+} from "@/components/icons";
 import { useSavedIds, useSavedIdsCleanup } from "@/lib/saved";
 
-const linkClass =
-  "flex items-center gap-2 text-sm font-medium transition-colors hover:text-[#D4AF37]";
+const DESTINATIONS = [
+  { href: "/", label: "Discover", Icon: CompassIcon },
+  { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
+  { href: "/plan", label: "Plan", Icon: PlanIcon },
+  { href: "/saved", label: "Saved", Icon: HeartIcon },
+  { href: "/profile", label: "Profile", Icon: UserIcon },
+];
 
 function isActive(pathname: string | null, href: string) {
   if (!pathname) return false;
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  // Event pages belong to Discover.
+  if (href === "/") return pathname === "/" || pathname.startsWith("/events");
+  return pathname.startsWith(href);
 }
 
-function SavedCount() {
-  const { savedIds, ready } = useSavedIds();
-  const count = ready ? savedIds.length : 0;
+function DesktopLinks({ pathname }: { pathname: string | null }) {
+  const { savedIds } = useSavedIds();
 
   return (
-    <>
-      <span aria-hidden="true">{count > 0 ? "♥" : "♡"}</span>
-      <span>Saved</span>
-      {count > 0 && (
-        <span className="rounded-full bg-[#24231f] px-2 py-0.5 text-[11px] font-semibold text-white">
-          {count}
-        </span>
-      )}
-    </>
-  );
-}
-
-function Links({ pathname }: { pathname: string | null }) {
-  const links = [
-    { href: "/", label: <>Discover</> },
-    { href: "/calendar", label: <>Calendar</> },
-    { href: "/saved", label: <SavedCount /> },
-  ];
-
-  return (
-    <div className="flex items-center gap-5 sm:gap-8">
-      {links.map(({ href, label }) => {
+    <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+      {DESTINATIONS.map(({ href, label }) => {
         const active = isActive(pathname, href);
 
         return (
@@ -47,31 +40,92 @@ function Links({ pathname }: { pathname: string | null }) {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`${linkClass} ${
-              active ? "text-[#24231f]" : "text-[#706e67]"
+            className={`relative py-1.5 text-sm transition-colors hover:text-ink ${
+              active ? "text-ink" : "text-muted"
             }`}
           >
             {label}
+            {href === "/saved" && savedIds.length > 0 && (
+              <span className="ml-1.5 text-xs tabular-nums text-gold-deep">
+                {savedIds.length}
+              </span>
+            )}
+            {active && (
+              <span className="bg-metallic absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full" />
+            )}
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
-function LinksWithActiveState() {
-  return <Links pathname={usePathname()} />;
+function MobileTabs({ pathname }: { pathname: string | null }) {
+  const { savedIds } = useSavedIds();
+
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-sand bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+    >
+      <div className="mx-auto grid max-w-md grid-cols-5">
+        {DESTINATIONS.map(({ href, label, Icon }) => {
+          const active = isActive(pathname, href);
+
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center gap-1 pb-2 pt-2.5 text-[11px] transition-colors ${
+                active ? "text-ink" : "text-muted"
+              }`}
+            >
+              {active && (
+                <span className="bg-metallic absolute top-0 h-0.5 w-8 rounded-full" />
+              )}
+              <span className="relative">
+                <Icon className="h-[22px] w-[22px]" />
+                {href === "/saved" && savedIds.length > 0 && (
+                  <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] leading-4 tabular-nums text-ivory">
+                    {savedIds.length}
+                  </span>
+                )}
+              </span>
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function DesktopWithPath() {
+  return <DesktopLinks pathname={usePathname()} />;
+}
+
+function MobileWithPath() {
+  return <MobileTabs pathname={usePathname()} />;
 }
 
 // The active-page highlight needs the URL, which isn't known while
-// prerendering dynamic routes, so it streams in behind a Suspense boundary.
+// prerendering dynamic routes, so it streams in behind Suspense.
 export function NavLinks() {
   // Drop saved listings that were deleted in Supabase, so the count is right.
   useSavedIdsCleanup();
 
   return (
-    <Suspense fallback={<Links pathname={null} />}>
-      <LinksWithActiveState />
+    <Suspense fallback={<DesktopLinks pathname={null} />}>
+      <DesktopWithPath />
+    </Suspense>
+  );
+}
+
+export function MobileNav() {
+  return (
+    <Suspense fallback={<MobileTabs pathname={null} />}>
+      <MobileWithPath />
     </Suspense>
   );
 }

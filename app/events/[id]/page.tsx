@@ -4,9 +4,13 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { hasExpired, toggleSavedId, useSavedIds } from "@/lib/saved";
+import { ArrowLeftIcon, ArrowOutIcon } from "@/components/icons";
+import { PlanButton, SaveButton } from "@/components/listing-actions";
+import { ListingImage } from "@/components/listing-image";
+import { hasExpired } from "@/lib/saved";
 import {
   formatLocation,
+  formatPrice,
   type Listing as ListingRow,
 } from "@/lib/listings";
 
@@ -25,24 +29,8 @@ function formatEventDate(date: string | null) {
   });
 }
 
-function formatPrice(listing: Listing) {
-  if (listing.price_type === "free") return "Free";
-  if (listing.price_type === "unknown") return "Price to be announced";
-  if (listing.price_min !== null && listing.price_max !== null) {
-    if (listing.price_min === listing.price_max) {
-      return `$${listing.price_min}`;
-    }
-    return `$${listing.price_min}–$${listing.price_max}`;
-  }
-  if (listing.price_min !== null) return `From $${listing.price_min}`;
-  if (listing.price_max !== null) return `Up to $${listing.price_max}`;
-
-  return "Paid";
-}
-
 function EventDetailsContent() {
   const params = useParams<{ id: string }>();
-  const { savedIds } = useSavedIds();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,173 +63,129 @@ function EventDetailsContent() {
     }
   }, [params.id]);
 
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#faf7f0] text-[#24231f]">
-        Loading event...
-      </main>
-    );
-  }
+  if (loading) return <LoadingEvent />;
 
   if (error || !listing) {
     return (
-      <main className="min-h-screen bg-[#faf7f0] px-6 py-20 text-center text-[#24231f]">
-        <p className="text-sm text-[#80652f]">LIZT · ATLANTA</p>
-        <h1 className="mt-4 text-2xl font-semibold">
+      <main className="mx-auto max-w-xl px-5 py-24 text-center">
+        <h1 className="font-display text-3xl">
           {error || "Listing not found"}
         </h1>
-        <Link
-          href="/"
-          className="mt-6 inline-block rounded-full bg-[#D4AF37] px-6 py-3 text-sm font-semibold text-[#24231f] hover:opacity-90"
-        >
-          Back to discover
+        <Link href="/" className="btn-primary mt-8">
+          Back to Discover
         </Link>
       </main>
     );
   }
 
-  const isSaved = savedIds.includes(listing.id);
+  const isDeal = listing.listing_type === "deal";
   const ended = hasExpired(listing);
 
   return (
-    <main className="min-h-screen bg-[#faf7f0] text-[#24231f]">
-      <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-        <Link
-          href="/"
-          className="text-sm font-medium text-[#80652f] hover:underline"
-        >
-          ← Discover more
-        </Link>
+    <main className="mx-auto max-w-6xl px-5 pt-6 sm:px-8 sm:pt-10">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-ink"
+      >
+        <ArrowLeftIcon className="h-4 w-4" />
+        Discover more
+      </Link>
 
-        <p className="mb-5 mt-6 text-xs font-bold uppercase tracking-[0.25em] text-[#9b7935]">
-          Atlanta · {listing.category}
-        </p>
-
-        {ended && (
-          <p className="mb-6 rounded-2xl border border-[#e8dfcc] bg-white px-5 py-4 text-sm text-[#706e67]">
-            This {listing.listing_type === "deal" ? "deal" : "event"} has
-            already ended.{" "}
-            <Link href="/" className="font-semibold text-[#80652f] underline">
-              See what&apos;s coming up
-            </Link>
-          </p>
-        )}
-
-        {listing.image_url && (
-          <div className="mb-8 h-64 overflow-hidden rounded-2xl bg-[#eee8dc] sm:h-96">
-            <img
-              src={listing.image_url}
-              alt={listing.title}
-              className="h-full w-full object-cover"
-            />
-          </div>
-        )}
-
-        <div className="grid gap-10 md:grid-cols-[1fr_300px]">
-          <section>
-            <span className="inline-block rounded-full border border-[#e8dfcc] bg-white px-3 py-1.5 text-xs font-semibold text-[#80652f]">
-              {listing.listing_type === "deal" ? "Local deal" : listing.category}
-            </span>
-
-            <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
-                    {listing.title}
-                </h1>
-
-                <button
-                    onClick={() => toggleSavedId(listing.id)}
-                    aria-pressed={isSaved}
-                    className={`w-fit shrink-0 rounded-full border border-[#D4AF37] px-5 py-3 text-sm font-medium transition hover:bg-[#D4AF37] hover:text-white ${
-                      isSaved ? "bg-[#D4AF37] text-white" : "text-[#24231f]"
-                    }`}
-                >
-                    {isSaved
-                      ? "♥ Saved"
-                      : listing.listing_type === "deal"
-                        ? "♡ Save Deal"
-                        : "♡ Save Event"}
-                </button>
-            </div>
-
-            <p className="mt-6 whitespace-pre-line text-base leading-8 text-[#706e67]">
-              {listing.description || "More details about this listing will be available soon."}
-            </p>
-
-            <div className="mt-10 border-t border-[#e8e1d5] pt-6">
-              <h2 className="text-lg font-semibold">When</h2>
-              <p className="mt-2 text-sm leading-6 text-[#706e67]">
-                {formatEventDate(listing.start_at)}
-              </p>
-
-              {listing.end_at && (
-                <p className="mt-1 text-sm leading-6 text-[#706e67]">
-                  Ends: {formatEventDate(listing.end_at)}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-8 border-t border-[#e8e1d5] pt-6">
-              <h2 className="text-lg font-semibold">Where</h2>
-              <p className="mt-2 text-sm leading-6 text-[#706e67]">
-                {formatLocation(listing)}
-              </p>
-            </div>
-          </section>
-
-          <aside className="h-fit rounded-2xl border border-[#e8e1d5] bg-white p-6">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9b7935]">
-              {listing.listing_type === "deal" ? "Local deal" : "Event details"}
-            </p>
-
-            <p className="mt-3 text-3xl font-semibold">
-              {formatPrice(listing)}
-            </p>
-
-            <p className="mt-2 text-sm text-[#706e67]">
-              {listing.city}, Georgia
-            </p>
-
-            {listing.source_url ? (
-              <a
-                href={listing.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-6 block rounded-full bg-[#D4AF37] px-5 py-3 text-center text-sm font-semibold text-[#24231f] transition hover:opacity-90"
-              >
-                View original listing ↗
-              </a>
-            ) : (
-              <p className="mt-6 text-xs leading-5 text-[#706e67]">
-                Original event link not available yet.
-              </p>
-            )}
-
-            <Link
-              href="/"
-              className="mt-4 block text-center text-sm font-medium text-[#706e67] transition hover:text-[#D4AF37]"
-            >
-              Back to all listings
-            </Link>
-          </aside>
-        </div>
+      <div className="relative mt-5 h-72 overflow-hidden rounded-3xl bg-cream shadow-card sm:h-[28rem]">
+        <ListingImage
+          src={listing.image_url}
+          title={listing.title}
+          category={listing.category}
+          sizes="(min-width: 1152px) 1088px, 100vw"
+          eager
+        />
       </div>
 
-      <footer className="mt-16 border-t border-[#e8e1d5] px-5 py-8 text-center text-xs tracking-wide text-[#706e67]">
-        LIZT · Discover something worth going out for.
-      </footer>
+      {ended && (
+        <p className="mt-6 rounded-2xl border border-sand bg-paper px-5 py-4 text-sm text-muted">
+          This {isDeal ? "deal" : "event"} has already ended.{" "}
+          <Link
+            href="/"
+            className="text-ink underline decoration-gold underline-offset-4"
+          >
+            See what&apos;s coming up
+          </Link>
+        </p>
+      )}
+
+      <div className="mt-9 grid gap-10 md:grid-cols-[1fr_320px] md:gap-14">
+        <section className="min-w-0">
+          <p className="eyebrow">{isDeal ? "Local deal" : listing.category}</p>
+          <h1 className="mt-4 font-display text-4xl leading-[1.1] tracking-tight sm:text-5xl">
+            {listing.title}
+          </h1>
+
+          <div className="mt-7 flex flex-wrap gap-3">
+            <SaveButton id={listing.id} />
+            <PlanButton id={listing.id} />
+          </div>
+
+          <p className="mt-9 max-w-2xl whitespace-pre-line leading-8 text-charcoal">
+            {listing.description ||
+              "More details about this listing will be available soon."}
+          </p>
+        </section>
+
+        <aside className="h-fit rounded-3xl border border-sand bg-paper p-6 shadow-card sm:p-7">
+          <p className="font-display text-2xl">{formatPrice(listing)}</p>
+          <span className="bg-metallic mt-4 block h-0.5 w-10 rounded-full" />
+
+          <dl className="mt-5 space-y-5 text-sm leading-6">
+            <div>
+              <dt className="font-medium">When</dt>
+              <dd className="mt-1 text-muted">
+                {formatEventDate(listing.start_at)}
+                {listing.end_at && (
+                  <span className="block">
+                    Ends {formatEventDate(listing.end_at)}
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium">Where</dt>
+              <dd className="mt-1 text-muted">{formatLocation(listing)}</dd>
+            </div>
+          </dl>
+
+          {listing.source_url ? (
+            <a
+              href={listing.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary mt-7 w-full"
+            >
+              View original listing
+              <ArrowOutIcon className="h-4 w-4" />
+            </a>
+          ) : (
+            <p className="mt-7 text-sm text-muted">
+              Original event link not available yet.
+            </p>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function LoadingEvent() {
+  return (
+    <main className="mx-auto max-w-6xl px-5 pt-16 sm:px-8">
+      <div className="h-72 animate-pulse rounded-3xl bg-cream sm:h-[28rem]" />
+      <p className="mt-8 text-sm text-muted">Loading event...</p>
     </main>
   );
 }
 
 export default function EventDetailsPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#faf7f0] text-[#24231f]">
-          Loading event...
-        </main>
-      }
-    >
+    <Suspense fallback={<LoadingEvent />}>
       <EventDetailsContent />
     </Suspense>
   );

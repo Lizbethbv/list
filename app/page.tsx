@@ -1,18 +1,27 @@
-
 "use client";
+
+import { useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/lib/categories";
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { hasExpired, toggleSavedId, useSavedIds } from "@/lib/saved";
+import { ChevronDownIcon, SearchIcon } from "@/components/icons";
 import {
-  formatLocation,
+  CARD_GRID,
+  CardSkeletons,
+  ListingCard,
+} from "@/components/listing-card";
+import { ListingDialog } from "@/components/listing-dialog";
+import { ListingImage } from "@/components/listing-image";
+import {
+  formatVenue,
+  formatWhen,
   listingCategories,
   useNow,
-  type Listing as ListingRow,
+  type Listing,
 } from "@/lib/listings";
-import Link from "next/link";
+import { useProfile } from "@/lib/profile";
+import { hasExpired } from "@/lib/saved";
+import { supabase } from "@/lib/supabase";
 
-type Listing = Omit<ListingRow, "image_url">;
+const FOR_YOU = "For you";
 
 const shortcuts = [
   "Today",
@@ -20,28 +29,6 @@ const shortcuts = [
   "This weekend",
   "Free things to do",
 ];
-
-function getPriceLabel(listing: Listing) {
-  if (listing.price_type === "free") return "Free";
-  if (listing.price_type === "unknown") return "Price unknown";
-  if (listing.price_max !== null && listing.price_max < 25) {
-    return "Under $25";
-  }
-  if (listing.price_min !== null) return `From $${listing.price_min}`;
-  return "Paid";
-}
-
-function getTimeLabel(listing: Listing) {
-  if (!listing.start_at) return "Time to be announced";
-
-  return new Date(listing.start_at).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 function startOfDay(date: Date) {
   const result = new Date(date);
@@ -103,6 +90,10 @@ function matchesDate(listing: Listing, filter: string, now: Date) {
   return true;
 }
 
+function scrollToDiscover() {
+  document.getElementById("discover")?.scrollIntoView({ behavior: "smooth" });
+}
+
 export default function Home() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,21 +102,15 @@ export default function Home() {
   const [budget, setBudget] = useState("Everything");
   const [category, setCategory] = useState("All");
   const [dateFilter, setDateFilter] = useState("Everything");
-  const { savedIds } = useSavedIds();
-  const [selectedListing, setSelectedListing] =
-    useState<Listing | null>(null);
+  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const { profile } = useProfile();
+  const now = useNow();
 
-  // Close the details pop-up with the Escape key.
-  useEffect(() => {
-    if (!selectedListing) return;
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setSelectedListing(null);
-    }
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedListing]);
+  // Next keeps this page alive when you navigate away. Close the pop-up so
+  // it isn't still open when you come back.
+  useLayoutEffect(() => {
+    return () => setSelectedListing(null);
+  }, []);
 
   // Fetch approved listings from Supabase.
   useEffect(() => {
@@ -133,7 +118,7 @@ export default function Home() {
       const { data, error } = await supabase
         .from("listings")
         .select(
-          "id, title, description, category, categories,listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url"
+          "id, title, description, image_url, category, categories, listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url"
         )
         .eq("status", "approved")
         .order("start_at", {
@@ -144,6 +129,7 @@ export default function Home() {
       if (error) {
         setError(error.message);
       } else {
+        setError("");
         setListings((data ?? []) as Listing[]);
       }
 
@@ -162,9 +148,7 @@ export default function Home() {
       setBudget("Everything");
     }
 
-    document.getElementById("discover")?.scrollIntoView({
-      behavior: "smooth",
-    });
+    scrollToDiscover();
   }
 
   function showEverything() {
@@ -174,18 +158,34 @@ export default function Home() {
     setDateFilter("Everything");
   }
 
-  const categories = CATEGORY_OPTIONS;
-  const now = useNow();
   const query = search.toLowerCase().trim();
+  const hasInterests = profile.interests.length > 0;
+  const categories = hasInterests
+    ? [FOR_YOU, ...CATEGORY_OPTIONS]
+    : CATEGORY_OPTIONS;
 
-  const filteredListings = listings.filter((listing) => {
-    if (!now) return false;
+  // If the interests were cleared while "For you" was on, show everything.
+  const activeCategory =
+    category === FOR_YOU && !hasInterests ? "All" : category;
+
+  const filtersActive =
+    query !== "" ||
+    budget !== "Everything" ||
+    activeCategory !== "All" ||
+    dateFilter !== "Everything";
+
+  const liveListings = now
+    ? listings.filter((listing) => !hasExpired(listing, now))
+    : [];
+
+  const filteredListings = liveListings.filter((listing) => {
+    const itsCategories = listingCategories(listing);
 
     const matchesSearch = [
       listing.title,
       listing.address,
       listing.city,
-      ...listingCategories(listing),
+      ...itsCategories,
       listing.description,
     ]
       .filter(Boolean)
@@ -201,366 +201,247 @@ export default function Home() {
           (listing.price_max !== null && listing.price_max < 25)));
 
     const matchesCategory =
-      category === "All" || listingCategories(listing).includes(category);
+      activeCategory === "All" ||
+      (activeCategory === FOR_YOU
+        ? itsCategories.some((item) => profile.interests.includes(item))
+        : itsCategories.includes(activeCategory));
 
     return (
       matchesSearch &&
       matchesBudget &&
       matchesCategory &&
-      matchesDate(listing, dateFilter, now) &&
-      !hasExpired(listing, now)
+      (!now || matchesDate(listing, dateFilter, now))
     );
   });
 
+  const featured =
+    liveListings.find((listing) => listing.image_url) ?? liveListings[0];
+  const waiting = loading || !now;
+
   return (
-    <main className="min-h-screen bg-[#faf9f6] text-[#24231f]">
-      <section className="mx-auto max-w-6xl px-6 pb-14 pt-16 sm:pt-24">
-        <p className="mb-5 text-xs font-bold uppercase tracking-[0.25em] text-[#987127]">
-          ATLANTA, GEORGIA · YOUR CITY GUIDE
-        </p>
+    <main>
+      <section className="mx-auto grid max-w-7xl gap-10 px-5 pb-14 pt-10 sm:px-8 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16 lg:pb-20">
+        <div className="min-w-0">
+          <p className="eyebrow">Atlanta, Georgia</p>
 
-        <h1 className="max-w-3xl text-5xl font-black leading-[1.08] tracking-tight sm:text-7xl">
-          Your next thing
-          <br />
-          is <span className="text-[#b58b36]">out there.</span>
-        </h1>
+          <h1 className="mt-5 font-display text-5xl leading-[1.04] tracking-tight sm:text-7xl">
+            Your next thing is{" "}
+            {/* Padding keeps the italic's edges inside the gradient. */}
+            <em className="text-metallic -mr-2 pb-2 pr-2">out there.</em>
+          </h1>
 
-        <p className="mt-6 max-w-xl text-lg leading-8 text-[#706e67]">
-          Cute plans, local finds, hidden gems, and things to do.
-          Discover what is happening around you without blowing your budget.
-        </p>
+          <p className="mt-6 max-w-lg text-base leading-7 text-muted sm:text-lg sm:leading-8">
+            Cute plans, local finds, hidden gems, and things to do. Discover
+            what is happening around you without blowing your budget.
+          </p>
 
-        <div className="mt-9 flex max-w-2xl flex-col gap-3 sm:flex-row">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Try rooftop bars, markets, music..."
-            aria-label="Search listings"
-            className="min-w-0 flex-1 rounded-2xl border border-[#e5e0d5] bg-white px-5 py-4 outline-none transition focus:border-[#b58b36] focus:ring-2 focus:ring-[#b58b36]/15"
-          />
-
-          <button
-            onClick={() =>
-              document.getElementById("discover")?.scrollIntoView({
-                behavior: "smooth",
-              })
-            }
-            className="rounded-2xl bg-[#b58b36] px-7 py-4 font-bold text-white transition hover:bg-[#987127]"
+          <form
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              scrollToDiscover();
+            }}
+            className="mt-8 flex max-w-xl items-center gap-2 rounded-full border border-sand bg-paper p-1.5 pl-5 shadow-card transition-colors focus-within:border-gold"
           >
-            Find my plans
-          </button>
+            <SearchIcon className="h-[18px] w-[18px] text-muted" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Pilates, markets, live music"
+              aria-label="Search listings"
+              className="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
+            />
+            <button type="submit" className="btn-primary px-5 sm:px-6">
+              <span className="sm:hidden">Find</span>
+              <span className="hidden sm:inline">Find my plans</span>
+            </button>
+          </form>
+
+          <div className="no-scrollbar -mx-5 mt-5 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+            {shortcuts.map((item) => {
+              const active =
+                item === "Free things to do"
+                  ? budget === "Free"
+                  : dateFilter === item;
+
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => handleShortcut(item)}
+                  aria-pressed={active}
+                  className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
+                    active
+                      ? "border-ink bg-ink text-ivory"
+                      : "border-sand text-charcoal hover:border-gold"
+                  }`}
+                >
+                  {item}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="mt-10 flex flex-wrap gap-3">
-          {shortcuts.map((item) => {
-            const active =
-              item === "Free things to do"
-                ? budget === "Free"
-                : dateFilter === item;
-
-            return (
-              <button
-                key={item}
-                onClick={() => handleShortcut(item)}
-                aria-pressed={active}
-                className={`rounded-full border px-5 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? "border-[#24231f] bg-[#24231f] text-white"
-                    : "border-[#e5e0d5] bg-white hover:border-[#b58b36]"
-                }`}
-              >
-                {item}
-              </button>
-            );
-          })}
-        </div>
+        {waiting && !error ? (
+          <div
+            aria-hidden="true"
+            className="aspect-square animate-pulse rounded-3xl bg-cream lg:aspect-[4/5]"
+          />
+        ) : featured ? (
+          <article className="group relative aspect-square overflow-hidden rounded-3xl bg-cream shadow-lift lg:aspect-[4/5]">
+            <ListingImage
+              src={featured.image_url}
+              title={featured.title}
+              category={featured.category}
+              sizes="(min-width: 1024px) 1000px, 150vw"
+              eager
+              className="transition-transform duration-1000 group-hover:scale-[1.02]"
+            />
+            <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-paper p-4 sm:inset-x-5 sm:bottom-5 sm:p-6">
+              <span className="bg-metallic mb-3 block h-0.5 w-10 rounded-full" />
+              <h2 className="font-display text-xl leading-snug sm:text-2xl">
+                <button
+                  type="button"
+                  onClick={() => setSelectedListing(featured)}
+                  className="text-left after:absolute after:-inset-[999px] after:content-['']"
+                >
+                  {featured.title}
+                </button>
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                {formatWhen(featured, now)}, {formatVenue(featured)}
+              </p>
+            </div>
+          </article>
+        ) : null}
       </section>
 
-      <section id="discover" className="mx-auto max-w-6xl px-6 pb-20">
-        <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+      <section
+        id="discover"
+        className="mx-auto max-w-7xl scroll-mt-16 px-5 pt-8 sm:px-8"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#987127]">
-              YOUR LOCAL LINEUP
-            </p>
-
-            <h2 className="text-3xl font-extrabold tracking-tight">
-              Find your kind of fun.
+            <h2 className="font-display text-3xl tracking-tight sm:text-4xl">
+              Find your kind of fun
             </h2>
-
-            <p className="mt-2 text-sm text-[#706e67]">
-              {dateFilter === "Everything"
-                ? "Discoveries from the LIZT database."
-                : `Showing: ${dateFilter}`}
+            <p aria-live="polite" className="mt-2 text-sm text-muted">
+              {waiting || error
+                ? "The local lineup"
+                : `${filteredListings.length} ${
+                    filteredListings.length === 1 ? "listing" : "listings"
+                  }${dateFilter === "Everything" ? "" : `, ${dateFilter.toLowerCase()}`}`}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="budget-filter" className="sr-only">
-              Filter by budget
-            </label>
+          <div className="flex items-center gap-4">
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={showEverything}
+                className="text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
+              >
+                Show everything
+              </button>
+            )}
 
             <div className="relative">
               <select
-                id="budget-filter"
                 value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-                className="min-w-[175px] appearance-none rounded-2xl border border-[#e5e0d5] bg-white py-3.5 pl-4 pr-11 text-sm font-semibold text-[#24231f] shadow-sm outline-none transition hover:border-[#c8b17a] focus:border-[#b58b36] focus:ring-2 focus:ring-[#b58b36]/15"
+                onChange={(event) => setBudget(event.target.value)}
+                aria-label="Filter by budget"
+                className="appearance-none rounded-full border border-sand bg-paper py-2.5 pl-4 pr-10 text-sm transition-colors hover:border-gold"
               >
                 <option value="Everything">All budgets</option>
                 <option value="Free">Free only</option>
                 <option value="Under $25">Under $25</option>
               </select>
+              <ChevronDownIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gold-deep" />
+            </div>
+          </div>
+        </div>
 
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#987127]"
+        <div className="no-scrollbar -mx-5 mt-6 flex gap-6 overflow-x-auto border-b border-sand px-5 sm:mx-0 sm:px-0">
+          {categories.map((item) => {
+            const active = activeCategory === item;
+
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setCategory(item)}
+                aria-pressed={active}
+                className={`relative whitespace-nowrap py-3 text-sm transition-colors -outline-offset-2 hover:text-ink ${
+                  active ? "text-ink" : "text-muted"
+                }`}
               >
-                <path
-                  d="m5 7.5 5 5 5-5"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            <button
-              onClick={showEverything}
-              className="rounded-2xl border border-[#e5e0d5] bg-transparent px-5 py-3.5 text-sm font-semibold text-[#706e67] transition hover:border-[#b58b36] hover:bg-white hover:text-[#24231f]"
-            >
-              Show everything
-            </button>
-          </div>
+                {item}
+                {active && (
+                  <span className="bg-metallic absolute inset-x-0 bottom-0 h-0.5" />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="mb-8 flex gap-2 overflow-x-auto pb-2">
-          {categories.map((item) => (
-            <button
-              key={item}
-              onClick={() => setCategory(item)}
-              className={`whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-                category === item
-                  ? "bg-[#24231f] text-white"
-                  : "border border-[#e5e0d5] bg-white hover:border-[#b58b36]"
-              }`}
+        <div className="mt-8 sm:mt-10">
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-2xl border border-sand bg-paper p-6 text-sm text-red-800"
             >
-              {item}
-            </button>
-          ))}
-        </div>
-
-        {loading && (
-          <p className="py-12 text-center text-[#706e67]">
-            Finding your next thing...
-          </p>
-        )}
-
-        {error && (
-          <div className="rounded-2xl bg-red-50 p-5 text-red-800">
-            Could not load listings: {error}
-          </div>
-        )}
-
-        {!loading && !error && (
-          <>
-            <p className="mb-5 text-sm text-[#706e67]">
-              {filteredListings.length}{" "}
-              {filteredListings.length === 1 ? "listing" : "listings"} found
+              Could not load listings: {error}
             </p>
-
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {filteredListings.map((listing) => {
-                const isSaved = savedIds.includes(listing.id);
-
-                return (
-                  <article
-                    key={listing.id}
-                    className="overflow-hidden rounded-3xl border border-[#ece7de] bg-white transition hover:-translate-y-1 hover:border-[#d8c28e] hover:shadow-lg"
-                  >
-                    <div className="relative flex h-40 items-center justify-center bg-[#f0eadc] text-6xl">
-                      {listing.listing_type === "deal" ? "✨" : "📍"}
-
-                      <button
-                        onClick={() => toggleSavedId(listing.id)}
-                        aria-label={
-                          isSaved ? "Remove saved listing" : "Save listing"
-                        }
-                        aria-pressed={isSaved}
-                        className={`absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full border shadow-sm transition ${
-                          isSaved
-                            ? "border-[#b58b36] bg-[#b58b36] text-white"
-                            : "border-[#e5e0d5] bg-white/95 text-[#24231f] hover:border-[#b58b36]"
-                        }`}
-                      >
-                        <span className="text-xl">
-                          {isSaved ? "♥" : "♡"}
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="p-5">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-[#987127]">
-                          {listing.category}
-                        </span>
-
-                        <span className="rounded-full bg-[#f5f1e7] px-3 py-1 text-xs font-bold">
-                          {getPriceLabel(listing)}
-                        </span>
-                      </div>
-
-                      <h3 className="text-lg font-bold leading-snug">
-                        {listing.title}
-                      </h3>
-
-                      {listing.description && (
-                        <p className="mt-2 line-clamp-3 text-sm text-[#706e67]">
-                          {listing.description}
-                        </p>
-                      )}
-
-                      <p className="mt-3 text-sm text-[#706e67]">
-                        📍 {formatLocation(listing)}
-                      </p>
-
-                      <p className="mt-1 text-sm text-[#706e67]">
-                        🕒 {getTimeLabel(listing)}
-                      </p>
-
-                      <button
-                        onClick={() => setSelectedListing(listing)}
-                        className="mt-4 text-sm font-bold text-[#987127] transition hover:text-[#6d5018]"
-                      >
-                        View details →
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+          ) : waiting ? (
+            <div className={CARD_GRID}>
+              <CardSkeletons />
             </div>
-
-            {filteredListings.length === 0 && (
-              <div className="rounded-3xl border border-dashed border-[#d8cfbd] px-5 py-16 text-center">
-                <p className="text-2xl font-semibold">
-                  No plans found just yet.
-                </p>
-
-                <p className="mt-2 text-sm text-[#706e67]">
-                  Try another date, search term, category, or budget.
-                </p>
-
+          ) : filteredListings.length > 0 ? (
+            <div className={`${CARD_GRID} lg:pb-12`}>
+              {filteredListings.map((listing) => (
+                <ListingCard
+                  key={listing.id}
+                  listing={listing}
+                  now={now}
+                  onOpen={() => setSelectedListing(listing)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-sand bg-paper px-6 py-16 text-center">
+              <p className="font-display text-2xl">
+                {filtersActive
+                  ? "No plans found just yet"
+                  : "New plans are on the way"}
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                {filtersActive
+                  ? "Try another date, search term, category, or budget."
+                  : "Nothing is listed right now. Check back soon."}
+              </p>
+              {filtersActive && (
                 <button
+                  type="button"
                   onClick={showEverything}
-                  className="mt-5 font-semibold text-[#987127] underline"
+                  className="btn-secondary mt-6"
                 >
                   Show everything
                 </button>
-              </div>
-            )}
-          </>
-        )}
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       {selectedListing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"
-          onClick={() => setSelectedListing(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="listing-title"
-            className="my-auto w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <span className="rounded-full bg-[#f5f1e7] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#987127]">
-                {selectedListing.category}
-              </span>
-
-              <button
-                onClick={() => setSelectedListing(null)}
-                aria-label="Close details"
-                className="rounded-full px-3 py-1 text-2xl text-[#706e67] hover:bg-[#f5f1e7]"
-              >
-                ×
-              </button>
-            </div>
-
-            <h2 id="listing-title" className="mt-5 text-2xl font-black">
-              {selectedListing.title}
-            </h2>
-
-            <p className="mt-3 text-sm font-semibold text-[#987127]">
-              {getPriceLabel(selectedListing)}
-            </p>
-
-            {selectedListing.description && (
-              <p className="mt-4 whitespace-pre-wrap leading-7 text-[#706e67]">
-                {selectedListing.description}
-              </p>
-            )}
-
-            <div className="mt-5 space-y-3 text-sm text-[#706e67]">
-              <p>📍 {formatLocation(selectedListing)}</p>
-              <p>🕒 {getTimeLabel(selectedListing)}</p>
-            </div>
-
-            <div className="mt-7 flex flex-col gap-3">
-              <button
-                onClick={() => toggleSavedId(selectedListing.id)}
-                className="rounded-xl border border-[#e5e0d5] px-5 py-3 font-semibold transition hover:border-[#b58b36] hover:bg-[#faf9f6]"
-              >
-                {savedIds.includes(selectedListing.id)
-                  ? "♥ Saved — remove bookmark"
-                  : "♡ Save this listing"}
-              </button>
-
-              {selectedListing.source_url && (
-                <a
-                  href={selectedListing.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-xl bg-[#b58b36] px-5 py-3 text-center font-bold text-white transition hover:bg-[#987127]"
-                >
-                  Official event or deal details ↗
-                </a>
-              )}
-
-              <Link
-                href={`/events/${selectedListing.id}`}
-                className="rounded-xl border border-[#e5e0d5] px-5 py-3 text-center font-semibold transition hover:border-[#b58b36] hover:bg-[#faf9f6]"
-              >
-                Open full page →
-              </Link>
-
-              <button
-                onClick={() => setSelectedListing(null)}
-                className="rounded-xl px-5 py-3 font-semibold text-[#706e67] hover:bg-[#faf9f6]"
-              >
-                Back to LIZT
-              </button>
-            </div>
-          </section>
-        </div>
+        <ListingDialog
+          listing={selectedListing}
+          now={now}
+          onClose={() => setSelectedListing(null)}
+        />
       )}
-
-      <footer className="border-t border-[#e9e5dc] bg-white px-6 py-8 text-center">
-        <p className="text-xl font-black">
-          LIZT<span className="text-[#b58b36]">.</span>
-        </p>
-
-        <p className="mt-2 text-sm text-[#706e67]">
-          Find your next thing.
-        </p>
-
-        <p className="mt-4 text-xs text-[#9b988f]">
-          Early prototype · Listings are provided by the LIZT database.
-        </p>
-      </footer>
     </main>
   );
 }

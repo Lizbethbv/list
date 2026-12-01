@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { HeartIcon } from "@/components/icons";
+import { PlanButton } from "@/components/listing-actions";
+import { CARD_GRID, CardSkeletons } from "@/components/listing-card";
+import { ListingImage } from "@/components/listing-image";
+import { PageHeader } from "@/components/page-header";
 import { supabase } from "@/lib/supabase";
-import type { Listing as ListingRow } from "@/lib/listings";
+import { formatWhen, useNow, type Listing as ListingRow } from "@/lib/listings";
 import {
   clearSavedIds,
   hasExpired,
@@ -28,6 +33,7 @@ type Listing = Pick<
 
 export default function SavedPage() {
   const { savedIds, ready } = useSavedIds();
+  const now = useNow();
 
   // Listings we've already looked up, by ID. `null` means we asked and the
   // listing is gone (expired or no longer approved).
@@ -110,123 +116,84 @@ export default function SavedPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#faf7f0] px-6 py-16 text-[#24231f]">
-      <div className="mx-auto max-w-6xl">
-        <Link
-          href="/"
-          className="text-sm font-medium text-[#80652f] hover:underline"
-        >
-          ← Back to discover
-        </Link>
+    <main className="mx-auto max-w-7xl px-5 pt-10 sm:px-8 sm:pt-16">
+      <PageHeader
+        title="Saved"
+        description="Your favorite events and local finds, all in one place."
+      >
+        {!loading && listings.length > 0 && (
+          <button
+            type="button"
+            onClick={clearAllSaved}
+            className="text-sm text-muted underline decoration-sand underline-offset-4 transition-colors hover:text-red-800"
+          >
+            Clear all saved
+          </button>
+        )}
+      </PageHeader>
 
-        <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-              LIZT
-            </p>
-
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-              Saved Events
-            </h1>
-
-            <p className="mt-3 text-[#706e67]">
-              Your favorite events and local experiences, all in one place.
-            </p>
-          </div>
-
-          {!loading && listings.length > 0 && (
-            <button
-              onClick={clearAllSaved}
-              className="rounded-full border border-[#e8e1d5] px-5 py-2.5 text-sm text-[#80652f] transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-            >
-              Clear all saved
-            </button>
-          )}
-        </div>
-
+      <div className="mt-10">
         {loading ? (
-          <p className="mt-12 text-[#706e67]">
-            Loading your saved events...
-          </p>
+          <div className={CARD_GRID}>
+            <CardSkeletons />
+          </div>
         ) : error ? (
-          <div className="mt-12 rounded-2xl border border-red-200 bg-white p-8">
-            <p className="font-medium text-red-700">
-              Could not load your saved events.
-            </p>
-            <p className="mt-2 text-sm text-[#706e67]">{error}</p>
+          <div
+            role="alert"
+            className="rounded-2xl border border-sand bg-paper p-6"
+          >
+            <p className="text-red-800">Could not load your saved events.</p>
+            <p className="mt-2 text-sm text-muted">{error}</p>
           </div>
         ) : listings.length === 0 ? (
-          <div className="mt-12 rounded-2xl border border-[#e8e1d5] bg-white p-10 text-center">
-            <p className="text-xl font-semibold">
-              Nothing saved just yet
+          <div className="rounded-3xl border border-sand bg-paper px-6 py-16 text-center">
+            <HeartIcon className="mx-auto h-8 w-8 text-gold" />
+            <p className="mt-4 font-display text-2xl">Nothing saved just yet</p>
+            <p className="mt-2 text-sm text-muted">
+              Tap the heart on anything you want to remember.
             </p>
-            <p className="mt-2 text-sm text-[#706e67]">
-              Explore LIZT and save events you want to remember.
-            </p>
-            <Link
-              href="/"
-              className="mt-6 inline-block rounded-full bg-[#24231f] px-6 py-3 text-sm font-medium text-white transition hover:bg-[#D4AF37]"
-            >
+            <Link href="/" className="btn-primary mt-7">
               Discover events
             </Link>
           </div>
         ) : (
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${CARD_GRID} lg:pb-12`}>
             {listings.map((listing) => (
-              <article
-                key={listing.id}
-                className="group overflow-hidden rounded-[1.25rem] border border-[#e8e1d5] bg-white transition-all duration-300 hover:-translate-y-1 hover:border-[#D4AF37] hover:shadow-[0_16px_40px_rgba(36,31,24,0.10)]"
-              >
-                <Link
-                  href={`/events/${listing.id}`}
-                  className="block"
-                >
-                  {listing.image_url ? (
-                    <div className="h-56 overflow-hidden bg-[#eee8dc]">
-                      <img
-                        src={listing.image_url}
-                        alt={listing.title}
-                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex h-56 items-center justify-center bg-[#eee8dc] text-sm text-[#80652f]">
-                      LIZT
-                    </div>
-                  )}
-
-                  <div className="p-5 pb-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#80652f]">
-                      {listing.listing_type === "deal"
-                        ? "Local deal"
-                        : listing.category || "Event"}
-                    </p>
-
-                    <h2 className="mt-2 text-xl font-semibold">
-                      {listing.title}
-                    </h2>
-
-                    <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#706e67]">
-                      {listing.description ||
-                        "Discover more details about this listing."}
-                    </p>
-
-                    <p className="mt-4 text-sm text-[#706e67]">
-                      {listing.city || "Location details coming soon"}
-                    </p>
-
-                    <p className="mt-4 text-sm font-medium text-[#80652f]">
-                      View details →
-                    </p>
+              <article key={listing.id} className="group">
+                <Link href={`/events/${listing.id}`} className="block">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-cream shadow-card transition-shadow duration-300 group-hover:shadow-lift sm:rounded-3xl">
+                    <ListingImage
+                      src={listing.image_url}
+                      title={listing.title}
+                      category={listing.category}
+                      sizes="(min-width: 1024px) 720px, 95vw"
+                      className="transition-transform duration-700 group-hover:scale-[1.03]"
+                    />
                   </div>
+                  <p className="mt-4 text-xs text-gold-deep">
+                    {listing.listing_type === "deal"
+                      ? "Local deal"
+                      : listing.category || "Event"}
+                  </p>
+                  <h2 className="mt-1 line-clamp-3 font-display text-lg leading-snug sm:text-xl">
+                    {listing.title}
+                  </h2>
+                  <p className="mt-1.5 text-sm text-charcoal">
+                    {formatWhen(listing, now)}
+                  </p>
+                  <p className="text-sm text-muted">
+                    {listing.city || "Location details coming soon"}
+                  </p>
                 </Link>
 
-                <div className="px-5 pb-5 pt-3">
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 [&_.btn-secondary]:px-4 [&_.btn-secondary]:py-2">
+                  <PlanButton id={listing.id} />
                   <button
+                    type="button"
                     onClick={() => removeSavedId(listing.id)}
-                    className="text-xs font-medium text-neutral-400 transition hover:text-red-600"
+                    className="text-sm text-muted transition-colors hover:text-red-800"
                   >
-                    Remove from saved
+                    Remove
                   </button>
                 </div>
               </article>

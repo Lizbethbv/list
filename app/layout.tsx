@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Bodoni_Moda, Geist } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
-import { NavLinks } from "@/components/nav-links";
+import { MobileNav, NavLinks } from "@/components/nav-links";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const bodoni = Bodoni_Moda({
+  variable: "--font-bodoni",
   subsets: ["latin"],
+  style: ["normal", "italic"],
 });
 
 export const metadata: Metadata = {
@@ -23,29 +24,43 @@ export const metadata: Metadata = {
     "Discover events, deals, and things to do in Atlanta without blowing your budget.",
 };
 
+function Wordmark({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`font-display font-semibold tracking-[0.16em] ${className}`}
+    >
+      LIZT<span className="text-metallic">.</span>
+    </span>
+  );
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${bodoni.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#faf7f0] text-[#24231f]">
-        <header className="sticky top-0 z-40 border-b border-[#e8e1d5] bg-[#faf7f0]/95 backdrop-blur-md">
-          <nav className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-6 py-4 sm:px-8">
-            <Link href="/" className="group flex flex-col">
-              <span className="text-2xl font-bold tracking-[0.18em] transition-colors group-hover:text-[#D4AF37]">
-                LIZT<span className="text-[#D4AF37]">.</span>
-              </span>
-              <span className="mt-0.5 hidden text-[9px] font-medium uppercase tracking-[0.2em] text-[#80652f] sm:block">
-                Your city. Your plans. Your LIZT.
-              </span>
+      <body className="flex min-h-full flex-col">
+        <header className="sticky top-0 z-40 border-b border-sand bg-ivory/95 backdrop-blur-md">
+          <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-6 px-5 sm:px-8 md:h-16">
+            <Link href="/" aria-label="LIZT home">
+              <Wordmark className="text-2xl" />
             </Link>
-
             <NavLinks />
-          </nav>
+            <span className="text-xs text-muted md:hidden">Atlanta</span>
+          </div>
         </header>
 
-        {children}
+        <div className="flex-1">{children}</div>
+
+        <footer className="mt-20 border-t border-sand px-5 pb-28 pt-12 text-center md:pb-12">
+          <Wordmark className="text-xl" />
+          <p className="mt-3 font-display text-base italic text-muted">
+            Your city. Your plans. Your LIZT.
+          </p>
+        </footer>
+
+        <MobileNav />
       </body>
     </html>
   );

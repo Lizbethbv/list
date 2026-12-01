@@ -3,9 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES, CATEGORY_COLORS } from "@/lib/categories";
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import {
-  formatLocation,
+  CATEGORIES,
+  CATEGORY_COLORS,
+  FALLBACK_CATEGORY_COLOR,
+} from "@/lib/categories";
+import {
+  formatVenue,
+  formatWhen,
+  isMultiDay,
   listingCategories,
   useToday,
   type Listing,
@@ -27,7 +35,17 @@ type CalendarEvent = Pick<
 
 type View = "Month" | "Week" | "Agenda";
 
-const fallbackColor = "bg-gray-100 text-gray-700 border-gray-200";
+function CategoryDot({ category }: { category: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-2 w-2 shrink-0 rounded-full"
+      style={{
+        backgroundColor: CATEGORY_COLORS[category] ?? FALLBACK_CATEGORY_COLOR,
+      }}
+    />
+  );
+}
 
 function dateKey(date: Date) {
   const year = date.getFullYear();
@@ -69,10 +87,8 @@ export default function CalendarPage() {
 
   if (!today) {
     return (
-      <main className="min-h-screen bg-[#f8f6f1] px-4 py-8 sm:px-6 sm:py-12">
-        <p className="py-12 text-center text-sm text-neutral-500">
-          Loading your Atlanta events...
-        </p>
+      <main className="mx-auto max-w-7xl px-5 py-24 text-center text-sm text-muted">
+        Loading your Atlanta events...
       </main>
     );
   }
@@ -161,6 +177,19 @@ function Calendar({ today }: { today: Date }) {
 
   const selectedEvents = eventsForDay(selectedDate);
 
+  const periodStart = view === "Week" ? weekStart : monthStart;
+
+  // Multi-day events that began earlier but overlap this period. They sit in
+  // their own row because we only know the run, not which days are on.
+  const ongoingEvents = filteredEvents.filter(
+    (event) =>
+      event.start_at &&
+      event.end_at &&
+      isMultiDay(event) &&
+      new Date(event.start_at) < periodStart &&
+      new Date(event.end_at) >= periodStart
+  );
+
   const monthEvents = filteredEvents.filter((event) => {
     if (!event.start_at) return false;
     const date = new Date(event.start_at);
@@ -172,6 +201,8 @@ function Calendar({ today }: { today: Date }) {
       const next = new Date(previous);
 
       if (view === "Month" || view === "Agenda") {
+        // From the 1st, so Jan 31 doesn't jump past February.
+        next.setDate(1);
         next.setMonth(next.getMonth() + direction);
       } else {
         next.setDate(next.getDate() + direction * 7);
@@ -206,125 +237,131 @@ function Calendar({ today }: { today: Date }) {
       <Link
         key={event.id}
         href={`/events/${event.id}`}
-        className="block rounded-xl border border-[#eee9df] bg-white p-4 transition hover:border-[#c4a65a] hover:shadow-sm"
+        className="group flex items-start justify-between gap-5 rounded-2xl border border-sand bg-paper p-5 transition hover:border-gold hover:shadow-card"
       >
-        <span
-          className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-medium ${CATEGORY_COLORS[event.category] || fallbackColor}`}
-        >
-          {event.category}
-        </span>
-
-        <h3 className="mt-2 font-serif text-lg">{event.title}</h3>
-
-        {event.start_at && (
-          <p className="mt-1 text-sm text-neutral-500">
-            {formatTime(event.start_at)}
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-xs text-muted">
+            <CategoryDot category={event.category} />
+            {event.category}
           </p>
-        )}
-
-        <p className="mt-1 text-xs text-neutral-400">
-          {formatLocation(event)}
-        </p>
+          <h3 className="mt-2 font-display text-xl leading-snug">
+            {event.title}
+          </h3>
+          <p className="mt-1.5 text-sm text-charcoal">
+            {isMultiDay(event) || view === "Agenda"
+              ? formatWhen(event, today)
+              : formatTime(event.start_at)}
+          </p>
+          <p className="text-sm text-muted">{formatVenue(event)}</p>
+        </div>
+        <ArrowRightIcon className="mt-1 h-4 w-4 text-gold-deep transition-transform group-hover:translate-x-1" />
       </Link>
     );
   }
 
+  const chipClass = (active: boolean) =>
+    `flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm transition-colors ${
+      active
+        ? "border-ink bg-ink text-ivory"
+        : "border-sand text-charcoal hover:border-gold"
+    }`;
+
   return (
-    <main className="min-h-screen bg-[#f8f6f1] px-4 py-8 text-[#171717] sm:px-6 sm:py-12">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-8">
-          <p className="text-xs uppercase tracking-[0.25em] text-[#a1843c]">
-            Atlanta, Georgia · Your city guide
-          </p>
-          <h1 className="mt-3 font-serif text-4xl sm:text-5xl">
-            The LIZT Calendar
-          </h1>
-          <p className="mt-3 text-sm text-neutral-500">
-            Make room for something worth looking forward to.
-          </p>
+    <main className="mx-auto max-w-7xl px-5 pt-10 sm:px-8 sm:pt-16">
+      <PageHeader
+        title="The LIZT Calendar"
+        description="Make room for something worth looking forward to."
+      />
+
+      <div className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => changePeriod(-1)}
+            aria-label={view === "Week" ? "Previous week" : "Previous month"}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-sand bg-paper transition-colors hover:border-gold"
+          >
+            <ArrowLeftIcon className="h-4 w-4" />
+          </button>
+          <h2
+            aria-live="polite"
+            className="font-display text-xl sm:text-3xl"
+          >
+            {heading}
+          </h2>
+          <button
+            type="button"
+            onClick={() => changePeriod(1)}
+            aria-label={view === "Week" ? "Next week" : "Next month"}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-sand bg-paper transition-colors hover:border-gold"
+          >
+            <ArrowRightIcon className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex rounded-full border border-[#e7e0d4] bg-white p-1">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={goToToday}
+            className="text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
+          >
+            Today
+          </button>
+          <div className="flex rounded-full border border-sand bg-paper p-1">
             {(["Month", "Week", "Agenda"] as View[]).map((option) => (
               <button
                 key={option}
+                type="button"
                 onClick={() => setView(option)}
-                className={`rounded-full px-4 py-2 text-xs transition ${
+                aria-pressed={view === option}
+                className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
                   view === option
-                    ? "bg-[#171717] text-white"
-                    : "text-neutral-500 hover:text-black"
+                    ? "bg-ink text-ivory"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 {option}
               </button>
             ))}
           </div>
+        </div>
+      </div>
 
+      <div className="no-scrollbar -mx-5 mt-6 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        <button
+          type="button"
+          onClick={() => setActiveCategory("All")}
+          aria-pressed={activeCategory === "All"}
+          className={chipClass(activeCategory === "All")}
+        >
+          All events
+        </button>
+        {CATEGORIES.map((category) => (
           <button
-            onClick={goToToday}
-            className="rounded-full border border-[#d8cba9] px-4 py-2 text-xs text-[#80682e] transition hover:bg-[#f0eadb]"
+            key={category}
+            type="button"
+            onClick={() => setActiveCategory(category)}
+            aria-pressed={activeCategory === category}
+            className={chipClass(activeCategory === category)}
           >
-            Today
+            <CategoryDot category={category} />
+            {category}
           </button>
-        </div>
+        ))}
+      </div>
 
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-serif text-2xl">{heading}</h2>
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => changePeriod(-1)}
-              aria-label="Previous period"
-              className="rounded-full border border-[#e7e0d4] bg-white px-4 py-2 hover:bg-[#f0eadb]"
-            >
-              ←
-            </button>
-            <button
-              onClick={() => changePeriod(1)}
-              aria-label="Next period"
-              className="rounded-full border border-[#e7e0d4] bg-white px-4 py-2 hover:bg-[#f0eadb]"
-            >
-              →
-            </button>
-          </div>
-        </div>
-
-        <div className="mb-6 flex flex-wrap gap-2">
-          <button
-            onClick={() => setActiveCategory("All")}
-            className={`rounded-full border px-3 py-2 text-xs ${
-              activeCategory === "All"
-                ? "border-[#171717] bg-[#171717] text-white"
-                : "border-[#e7e0d4] bg-white text-neutral-600"
-            }`}
-          >
-            All events
-          </button>
-
-          {CATEGORIES.map((category) => (
-            <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
-              className={`rounded-full border px-3 py-2 text-xs transition ${
-                activeCategory === category
-                  ? `${CATEGORY_COLORS[category] || fallbackColor} ring-1 ring-current`
-                  : "border-[#e7e0d4] bg-white text-neutral-600"
-              }`}
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-
+      <div className="mt-8">
         {loading && (
-          <p className="py-12 text-center text-sm text-neutral-500">
+          <p className="py-16 text-center text-sm text-muted">
             Loading your Atlanta events...
           </p>
         )}
 
         {error && (
-          <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded-2xl border border-sand bg-paper p-6 text-sm text-red-800"
+          >
             Could not load events: {error}
           </p>
         )}
@@ -332,13 +369,13 @@ function Calendar({ today }: { today: Date }) {
         {!loading && !error && (
           <>
             {view === "Month" && (
-              <div className="overflow-hidden rounded-2xl border border-[#e7e0d4] bg-white shadow-sm">
-                <div className="grid grid-cols-7 border-b border-[#eee9df]">
+              <div className="overflow-hidden rounded-3xl border border-sand bg-paper shadow-card">
+                <div className="grid grid-cols-7 border-b border-sand">
                   {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
                     (day) => (
                       <div
                         key={day}
-                        className="py-3 text-center text-[10px] font-medium uppercase tracking-wider text-neutral-400"
+                        className="py-3 text-center text-xs text-muted"
                       >
                         {day}
                       </div>
@@ -346,7 +383,8 @@ function Calendar({ today }: { today: Date }) {
                   )}
                 </div>
 
-                <div className="grid grid-cols-7">
+                {/* 1px gaps over a sand background draw the grid lines. */}
+                <div className="grid grid-cols-7 gap-px bg-sand">
                   {monthDays.map((date) => {
                     const dayEvents = eventsForDay(date);
                     const inMonth =
@@ -357,43 +395,59 @@ function Calendar({ today }: { today: Date }) {
                     return (
                       <button
                         key={dateKey(date)}
+                        type="button"
                         onClick={() => setSelectedDate(date)}
-                        className={`min-h-24 border-b border-r border-[#eee9df] p-1.5 text-left transition sm:min-h-32 sm:p-2 ${
-                          !inMonth ? "bg-[#faf9f6] text-neutral-300" : ""
-                        } ${
-                          isSelected ? "bg-[#f5f0e5]" : "hover:bg-[#faf8f3]"
+                        aria-pressed={isSelected}
+                        aria-label={`${formatLongDate(date)}, ${dayEvents.length} ${
+                          dayEvents.length === 1 ? "event" : "events"
+                        }`}
+                        className={`flex min-h-16 min-w-0 flex-col items-center p-1.5 text-left transition-colors -outline-offset-2 sm:min-h-32 sm:items-stretch sm:p-2.5 ${
+                          isSelected
+                            ? "bg-cream"
+                            : inMonth
+                              ? "bg-paper hover:bg-ivory"
+                              : "bg-ivory hover:bg-cream"
                         }`}
                       >
                         <span
-                          className={`flex h-7 w-7 items-center justify-center rounded-full text-xs ${
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-sm tabular-nums ${
                             isToday
-                              ? "bg-[#171717] text-white"
+                              ? "bg-ink text-ivory"
                               : isSelected
-                                ? "bg-[#e9dfc8] text-[#80682e]"
-                                : ""
+                                ? "text-ink ring-1 ring-gold"
+                                : inMonth
+                                  ? "text-charcoal"
+                                  : "text-muted/70"
                           }`}
                         >
                           {date.getDate()}
                         </span>
 
-                        <div className="mt-1 space-y-1">
-                          {dayEvents.slice(0, 2).map((event) => (
-                            <div
+                        {/* Phones: dots. Larger screens: titles. */}
+                        <span className="mt-1.5 flex gap-1 sm:hidden">
+                          {dayEvents.slice(0, 3).map((event) => (
+                            <CategoryDot
                               key={event.id}
-                              className={`truncate rounded px-1 py-1 text-[9px] sm:text-[10px] ${
-                                CATEGORY_COLORS[event.category] || fallbackColor
-                              }`}
-                            >
-                              {event.title}
-                            </div>
+                              category={event.category}
+                            />
                           ))}
-
+                        </span>
+                        <span className="mt-2 hidden space-y-1.5 sm:block">
+                          {dayEvents.slice(0, 2).map((event) => (
+                            <span
+                              key={event.id}
+                              className="flex items-center gap-1.5 text-xs text-charcoal"
+                            >
+                              <CategoryDot category={event.category} />
+                              <span className="truncate">{event.title}</span>
+                            </span>
+                          ))}
                           {dayEvents.length > 2 && (
-                            <p className="pl-1 text-[9px] text-neutral-500">
-                              +{dayEvents.length - 2} more
-                            </p>
+                            <span className="block text-xs text-muted">
+                              {dayEvents.length - 2} more
+                            </span>
                           )}
-                        </div>
+                        </span>
                       </button>
                     );
                   })}
@@ -402,46 +456,50 @@ function Calendar({ today }: { today: Date }) {
             )}
 
             {view === "Week" && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
                 {weekDays.map((date) => {
                   const dayEvents = eventsForDay(date);
+                  const isSelected = sameDay(date, selectedDate);
 
                   return (
                     <button
                       key={dateKey(date)}
+                      type="button"
                       onClick={() => setSelectedDate(date)}
-                      className={`min-h-36 rounded-2xl border p-4 text-left transition ${
-                        sameDay(date, selectedDate)
-                          ? "border-[#c4a65a] bg-[#f5f0e5]"
-                          : "border-[#e7e0d4] bg-white hover:border-[#c4a65a]"
+                      aria-pressed={isSelected}
+                      className={`flex min-w-0 flex-col rounded-2xl border p-4 text-left transition-colors lg:min-h-56 ${
+                        isSelected
+                          ? "border-gold bg-cream"
+                          : "border-sand bg-paper hover:border-gold"
                       }`}
                     >
-                      <p className="text-xs text-neutral-400">
+                      <span className="text-sm text-muted">
                         {date.toLocaleDateString("en-US", {
                           weekday: "long",
                         })}
-                      </p>
-                      <p className="mb-3 font-serif text-2xl">
+                      </span>
+                      <span className="mb-3 font-display text-3xl">
                         {date.getDate()}
-                      </p>
+                      </span>
 
                       {dayEvents.length === 0 ? (
-                        <p className="text-xs text-neutral-400">
+                        <span className="text-sm text-muted">
                           Nothing scheduled
-                        </p>
+                        </span>
                       ) : (
-                        <div className ="space-y-2">
+                        <span className="space-y-2">
                           {dayEvents.map((event) => (
-                            <div
+                            <span
                               key={event.id}
-                              className={`rounded-lg px-2 py-2 text-xs ${
-                                CATEGORY_COLORS[event.category] || fallbackColor
-                              }`}
+                              className="flex items-baseline gap-2 text-sm leading-snug"
                             >
-                              {event.title}
-                            </div>
+                              <CategoryDot category={event.category} />
+                              <span className="line-clamp-3 min-w-0">
+                                {event.title}
+                              </span>
+                            </span>
                           ))}
-                        </div>
+                        </span>
                       )}
                     </button>
                   );
@@ -449,43 +507,47 @@ function Calendar({ today }: { today: Date }) {
               </div>
             )}
 
-            {view === "Agenda" && (
-              <div className="space-y-3">
-                {monthEvents.length === 0 ? (
-                  <p className="rounded-2xl border border-[#e7e0d4] bg-white p-8 text-center text-sm text-neutral-500">
-                    No events scheduled for this month.
-                  </p>
-                ) : (
-                  monthEvents.map((event) => (
-                    <div key={event.id}>
-                      {eventCard(event)}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+            {view === "Agenda" &&
+              (monthEvents.length === 0 ? (
+                <p className="rounded-2xl border border-sand bg-paper p-8 text-center text-sm text-muted">
+                  No events start this month.
+                </p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {monthEvents.map((event) => eventCard(event))}
+                </div>
+              ))}
 
             {view !== "Agenda" && (
-              <section className="mt-8">
-                <div className="mb-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-[#a1843c]">
-                    Your selected day
-                  </p>
-                  <h2 className="mt-1 font-serif text-2xl">
-                    {formatLongDate(selectedDate)}
-                  </h2>
-                </div>
-
+              <section className="mt-12">
+                <h2 className="font-display text-2xl sm:text-3xl">
+                  {formatLongDate(selectedDate)}
+                </h2>
                 {selectedEvents.length === 0 ? (
-                  <p className="rounded-2xl border border-[#e7e0d4] bg-white p-6 text-sm text-neutral-500">
-                    Nothing on the calendar for this day yet. Explore another
-                    date!
+                  <p className="mt-3 text-sm text-muted">
+                    Nothing starts this day. Explore another date.
                   </p>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="mt-5 grid gap-3 md:grid-cols-2">
                     {selectedEvents.map((event) => eventCard(event))}
                   </div>
                 )}
+              </section>
+            )}
+
+            {ongoingEvents.length > 0 && (
+              <section className="mt-12">
+                <h2 className="font-display text-2xl sm:text-3xl">
+                  Still running
+                </h2>
+                <p className="mt-2 text-sm text-muted">
+                  Began earlier and continues into this{" "}
+                  {view === "Week" ? "week" : "month"}. Check the listing for
+                  dates and times.
+                </p>
+                <div className="mt-5 grid gap-3 md:grid-cols-2">
+                  {ongoingEvents.map((event) => eventCard(event))}
+                </div>
               </section>
             )}
           </>

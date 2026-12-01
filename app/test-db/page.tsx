@@ -10,6 +10,7 @@ type Listing = {
   city: string;
   category: string;
   status: string;
+  image_url: string | null;
 };
 
 export default function TestDatabasePage() {
@@ -20,7 +21,7 @@ export default function TestDatabasePage() {
     async function loadListings() {
       const { data, error } = await supabase
         .from("listings")
-        .select("id, title, city, category, status");
+        .select("id, title, city, category, status, image_url");
 
       if (error) {
         setError(error.message);
