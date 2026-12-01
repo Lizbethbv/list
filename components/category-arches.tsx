@@ -9,6 +9,36 @@ export type CategoryTile = {
   cover: Listing;
 };
 
+// A photo in a fine gold arch frame.
+export function ArchPhoto({
+  src,
+  fallback,
+  selected = false,
+}: {
+  src: string | null;
+  fallback: string;
+  selected?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`arch block border p-1.5 transition-colors duration-300 ${
+        selected ? "border-ink" : "border-gold/60 group-hover:border-gold"
+      }`}
+    >
+      <span className="arch relative block aspect-[3/4] overflow-hidden bg-cream">
+        <ListingImage
+          src={src}
+          title=""
+          category={fallback}
+          sizes="400px"
+          className="transition-transform duration-700 group-hover:scale-[1.04]"
+        />
+      </span>
+    </span>
+  );
+}
+
 // Photo doorways into each category that has something live.
 export function CategoryArches({
   tiles,
@@ -32,17 +62,7 @@ export function CategoryArches({
               onClick={() => onChoose(name)}
               className="group block w-full text-center"
             >
-              <span className="arch block border border-gold/60 p-1.5 transition-colors duration-300 group-hover:border-gold">
-                <span className="arch relative block aspect-[3/4] overflow-hidden bg-cream">
-                  <ListingImage
-                    src={cover.image_url}
-                    title=""
-                    category="LIZT"
-                    sizes="400px"
-                    className="transition-transform duration-700 group-hover:scale-[1.04]"
-                  />
-                </span>
-              </span>
+              <ArchPhoto src={cover.image_url} fallback="LIZT" />
               <span className="mt-3 block type-card">{name}</span>
               <span className="block text-sm text-muted">
                 {count} {count === 1 ? "listing" : "listings"}

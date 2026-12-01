@@ -39,7 +39,11 @@ export function dateRange(filter: string, now: Date) {
   return null;
 }
 
-export function startsDuring(listing: Listing, from: Date, to: Date) {
+export function startsDuring(
+  listing: Pick<Listing, "start_at">,
+  from: Date,
+  to: Date
+) {
   if (!listing.start_at) return false;
   const start = new Date(listing.start_at);
   return start >= from && start < to;

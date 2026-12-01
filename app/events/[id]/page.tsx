@@ -7,10 +7,15 @@ import { supabase } from "@/lib/supabase";
 import { ArrowLeftIcon, ArrowOutIcon } from "@/components/icons";
 import { PlanButton, SaveButton } from "@/components/listing-actions";
 import { ListingImage } from "@/components/listing-image";
+import {
+  ListingLinkCard,
+  type LinkCardListing,
+} from "@/components/listing-link-card";
 import { hasExpired } from "@/lib/saved";
 import {
   formatLocation,
   formatPrice,
+  useNow,
   type Listing as ListingRow,
 } from "@/lib/listings";
 
@@ -29,9 +34,57 @@ function formatEventDate(date: string | null) {
   });
 }
 
-function EventDetailsContent() {
-  const params = useParams<{ id: string }>();
+const MAX_RELATED = 3;
 
+// Other live listings in the same category.
+function MoreLikeThis({ id, category }: { id: string; category: string }) {
+  const [related, setRelated] = useState<LinkCardListing[]>([]);
+  const now = useNow();
+
+  useEffect(() => {
+    async function loadRelated() {
+      const { data } = await supabase
+        .from("listings")
+        .select(
+          "id, title, image_url, category, listing_type, start_at, end_at, address, city"
+        )
+        .eq("status", "approved")
+        .eq("category", category)
+        .neq("id", id)
+        .order("start_at", { ascending: true });
+
+      setRelated(
+        ((data ?? []) as LinkCardListing[])
+          .filter((listing) => !hasExpired(listing))
+          .slice(0, MAX_RELATED)
+      );
+    }
+
+    loadRelated();
+  }, [id, category]);
+
+  if (related.length === 0) return null;
+
+  return (
+    <section className="section-gap">
+      <h2 className="type-section">More like this</h2>
+      <div className="mt-7 grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-6 lg:grid-cols-3 lg:gap-x-8">
+        {related.map((listing) => (
+          <ListingLinkCard key={listing.id} listing={listing} now={now} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function EventFromUrl() {
+  const { id } = useParams<{ id: string }>();
+
+  // The key starts each event fresh when moving between them.
+  return <EventDetailsContent key={id} id={id} />;
+}
+
+function EventDetailsContent({ id }: { id: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -43,7 +96,7 @@ function EventDetailsContent() {
         .select(
           "id, title, description, image_url, category, listing_type, start_at, end_at, price_type, price_min, price_max, address, city, source_url"
         )
-        .eq("id", params.id)
+        .eq("id", id)
         .eq("status", "approved")
         .maybeSingle();
 
@@ -58,10 +111,10 @@ function EventDetailsContent() {
       setLoading(false);
     }
 
-    if (params.id) {
+    if (id) {
       loadListing();
     }
-  }, [params.id]);
+  }, [id]);
 
   if (loading) return <LoadingEvent />;
 
@@ -102,11 +155,11 @@ function EventDetailsContent() {
       </div>
 
       {ended && (
-        <p className="mt-6 rounded-2xl border border-sand bg-paper px-5 py-4 text-sm text-muted">
+        <p className="mt-6 panel px-5 py-4 text-sm text-muted">
           This {isDeal ? "deal" : "event"} has already ended.{" "}
           <Link
             href="/"
-            className="text-ink underline decoration-gold underline-offset-4"
+            className="text-ink link-gold"
           >
             See what&apos;s coming up
           </Link>
@@ -116,7 +169,7 @@ function EventDetailsContent() {
       <div className="mt-9 grid gap-10 md:grid-cols-[1fr_320px] md:gap-14">
         <section className="min-w-0">
           <p className="eyebrow">{isDeal ? "Local deal" : listing.category}</p>
-          <h1 className="mt-4 font-display text-4xl leading-[1.1] tracking-tight sm:text-5xl">
+          <h1 className="mt-4 type-page">
             {listing.title}
           </h1>
 
@@ -131,9 +184,9 @@ function EventDetailsContent() {
           </p>
         </section>
 
-        <aside className="h-fit rounded-3xl border border-sand bg-paper p-6 shadow-card sm:p-7">
+        <aside className="h-fit panel p-6 shadow-card sm:p-7">
           <p className="font-display text-2xl">{formatPrice(listing)}</p>
-          <span className="bg-metallic mt-4 block h-0.5 w-10 rounded-full" />
+          <span className="gold-rule mt-4" />
 
           <dl className="mt-5 space-y-5 text-sm leading-6">
             <div>
@@ -170,6 +223,8 @@ function EventDetailsContent() {
           )}
         </aside>
       </div>
+
+      <MoreLikeThis id={listing.id} category={listing.category} />
     </main>
   );
 }
@@ -186,7 +241,7 @@ function LoadingEvent() {
 export default function EventDetailsPage() {
   return (
     <Suspense fallback={<LoadingEvent />}>
-      <EventDetailsContent />
+      <EventFromUrl />
     </Suspense>
   );
 }

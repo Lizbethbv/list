@@ -4,12 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
+import { ListingImage } from "@/components/listing-image";
 import { PageHeader } from "@/components/page-header";
-import {
-  CATEGORIES,
-  CATEGORY_COLORS,
-  FALLBACK_CATEGORY_COLOR,
-} from "@/lib/categories";
+import { categoryColor } from "@/lib/calendar-themes";
+import { CATEGORIES } from "@/lib/categories";
 import {
   formatVenue,
   formatWhen,
@@ -23,7 +21,7 @@ type CalendarEvent = Pick<
   Listing,
   | "id"
   | "title"
-  | "description"
+  | "image_url"
   | "category"
   | "categories"
   | "start_at"
@@ -40,9 +38,7 @@ function CategoryDot({ category }: { category: string }) {
     <span
       aria-hidden="true"
       className="inline-block h-2 w-2 shrink-0 rounded-full"
-      style={{
-        backgroundColor: CATEGORY_COLORS[category] ?? FALLBACK_CATEGORY_COLOR,
-      }}
+      style={{ backgroundColor: categoryColor(category) }}
     />
   );
 }
@@ -110,7 +106,7 @@ function Calendar({ today }: { today: Date }) {
       const { data, error } = await supabase
         .from("listings")
         .select(
-          "id, title, description, category, categories, start_at, end_at, address, city, source_url"
+          "id, title, image_url, category, categories, start_at, end_at, address, city, source_url"
         )
         .eq("status", "approved")
         .eq("listing_type", "event")
@@ -175,12 +171,25 @@ function Calendar({ today }: { today: Date }) {
     );
   }
 
+  function dayLabel(date: Date) {
+    const count = eventsForDay(date).length;
+    return `${formatLongDate(date)}, ${count} ${
+      count === 1 ? "event" : "events"
+    }`;
+  }
+
   const selectedEvents = eventsForDay(selectedDate);
+
+  // Only offer categories the calendar actually has.
+  const usedCategories = new Set(events.flatMap(listingCategories));
+  const categories = CATEGORIES.filter((category) =>
+    usedCategories.has(category)
+  );
 
   const periodStart = view === "Week" ? weekStart : monthStart;
 
   // Multi-day events that began earlier but overlap this period. They sit in
-  // their own row because we only know the run, not which days are on.
+  // their own list because we only know the run, not which days are open.
   const ongoingEvents = filteredEvents.filter(
     (event) =>
       event.start_at &&
@@ -232,35 +241,47 @@ function Calendar({ today }: { today: Date }) {
           year: "numeric",
         });
 
-  function eventCard(event: CalendarEvent) {
+  function eventCard(event: CalendarEvent, running = false) {
     return (
       <Link
         key={event.id}
         href={`/events/${event.id}`}
-        className="group flex items-start justify-between gap-5 rounded-2xl border border-sand bg-paper p-5 transition hover:border-gold hover:shadow-card"
+        className="group flex items-center gap-4 panel p-3.5 transition hover:border-gold hover:shadow-card sm:gap-5 sm:p-4"
       >
-        <div className="min-w-0">
-          <p className="flex items-center gap-2 text-xs text-muted">
+        <span className="relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl bg-cream sm:h-28 sm:w-24">
+          <ListingImage
+            src={event.image_url}
+            title=""
+            category="LIZT"
+            sizes="250px"
+            className="transition-transform duration-700 group-hover:scale-[1.04]"
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 label">
             <CategoryDot category={event.category} />
             {event.category}
-          </p>
-          <h3 className="mt-2 font-display text-xl leading-snug">
-            {event.title}
-          </h3>
-          <p className="mt-1.5 text-sm text-charcoal">
+          </span>
+          <h3 className="mt-1.5 line-clamp-2 type-card">{event.title}</h3>
+          <span className="mt-1 block text-sm text-charcoal">
             {isMultiDay(event) || view === "Agenda"
               ? formatWhen(event, today)
               : formatTime(event.start_at)}
-          </p>
-          <p className="text-sm text-muted">{formatVenue(event)}</p>
+          </span>
+          {running && (
+            <span className="block text-sm text-gold-deep">Check dates</span>
+          )}
+          <span className="block truncate text-sm text-muted">
+            {formatVenue(event)}
+          </span>
         </div>
-        <ArrowRightIcon className="mt-1 h-4 w-4 text-gold-deep transition-transform group-hover:translate-x-1" />
+        <ArrowRightIcon className="mr-1 hidden h-4 w-4 text-gold-deep transition-transform group-hover:translate-x-1 sm:block" />
       </Link>
     );
   }
 
   const chipClass = (active: boolean) =>
-    `flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm transition-colors ${
+    `flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm transition-colors ${
       active
         ? "border-ink bg-ink text-ivory"
         : "border-sand bg-ivory text-charcoal hover:border-gold"
@@ -303,7 +324,7 @@ function Calendar({ today }: { today: Date }) {
           <button
             type="button"
             onClick={goToToday}
-            className="text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
+            className="min-h-10 text-sm text-muted link-gold"
           >
             Today
           </button>
@@ -314,7 +335,7 @@ function Calendar({ today }: { today: Date }) {
                 type="button"
                 onClick={() => setView(option)}
                 aria-pressed={view === option}
-                className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
+                className={`min-h-9 rounded-full px-3.5 text-sm transition-colors ${
                   view === option
                     ? "bg-ink text-ivory"
                     : "text-muted hover:text-ink"
@@ -327,7 +348,7 @@ function Calendar({ today }: { today: Date }) {
         </div>
       </div>
 
-      <div className="no-scrollbar -mx-5 mt-6 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+      <div className="no-scrollbar -mx-5 mt-6 flex gap-2 overflow-x-auto px-5 py-1 sm:-mx-8 sm:px-8">
         <button
           type="button"
           onClick={() => setActiveCategory("All")}
@@ -336,7 +357,7 @@ function Calendar({ today }: { today: Date }) {
         >
           All events
         </button>
-        {CATEGORIES.map((category) => (
+        {categories.map((category) => (
           <button
             key={category}
             type="button"
@@ -398,9 +419,7 @@ function Calendar({ today }: { today: Date }) {
                         type="button"
                         onClick={() => setSelectedDate(date)}
                         aria-pressed={isSelected}
-                        aria-label={`${formatLongDate(date)}, ${dayEvents.length} ${
-                          dayEvents.length === 1 ? "event" : "events"
-                        }`}
+                        aria-label={dayLabel(date)}
                         className={`flex min-h-16 min-w-0 flex-col items-center p-1.5 text-left transition-colors -outline-offset-2 sm:min-h-32 sm:items-stretch sm:p-2.5 ${
                           isSelected
                             ? "bg-cream"
@@ -448,6 +467,7 @@ function Calendar({ today }: { today: Date }) {
                             </span>
                           )}
                         </span>
+
                       </button>
                     );
                   })}
@@ -501,6 +521,7 @@ function Calendar({ today }: { today: Date }) {
                           ))}
                         </span>
                       )}
+
                     </button>
                   );
                 })}
@@ -509,26 +530,24 @@ function Calendar({ today }: { today: Date }) {
 
             {view === "Agenda" &&
               (monthEvents.length === 0 ? (
-                <p className="rounded-2xl border border-sand bg-paper p-8 text-center text-sm text-muted">
+                <p className="panel p-8 text-center text-sm text-muted">
                   No events start this month.
                 </p>
               ) : (
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {monthEvents.map((event) => eventCard(event))}
                 </div>
               ))}
 
             {view !== "Agenda" && (
               <section className="mt-12">
-                <h2 className="font-display text-2xl sm:text-3xl">
-                  {formatLongDate(selectedDate)}
-                </h2>
+                <h2 className="type-section">{formatLongDate(selectedDate)}</h2>
                 {selectedEvents.length === 0 ? (
                   <p className="mt-3 text-sm text-muted">
                     Nothing starts this day. Explore another date.
                   </p>
                 ) : (
-                  <div className="mt-5 grid gap-3 md:grid-cols-2">
+                  <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
                     {selectedEvents.map((event) => eventCard(event))}
                   </div>
                 )}
@@ -537,19 +556,17 @@ function Calendar({ today }: { today: Date }) {
 
             {ongoingEvents.length > 0 && (
               <section className="mt-12">
-                <h2 className="font-display text-2xl sm:text-3xl">
-                  Still running
-                </h2>
+                <h2 className="type-section">Still running</h2>
                 <p className="mt-2 text-sm text-muted">
                   Began earlier and continues into this{" "}
-                  {view === "Week" ? "week" : "month"}. Check the listing for
-                  dates and times.
+                  {view === "Week" ? "week" : "month"}.
                 </p>
-                <div className="mt-5 grid gap-3 md:grid-cols-2">
-                  {ongoingEvents.map((event) => eventCard(event))}
+                <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {ongoingEvents.map((event) => eventCard(event, true))}
                 </div>
               </section>
             )}
+
           </>
         )}
       </div>

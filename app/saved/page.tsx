@@ -2,13 +2,24 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { EmptyState } from "@/components/empty-state";
+import { FilterChip } from "@/components/filter-chip";
 import { HeartIcon } from "@/components/icons";
 import { PlanButton } from "@/components/listing-actions";
-import { CARD_GRID, CardSkeletons } from "@/components/listing-card";
-import { ListingImage } from "@/components/listing-image";
+import {
+  CARD_GRID,
+  CardSkeletons,
+  MOSAIC_GRID,
+  mosaicTiles,
+} from "@/components/listing-card";
+import {
+  ListingLinkCard,
+  type LinkCardListing,
+} from "@/components/listing-link-card";
 import { PageHeader } from "@/components/page-header";
 import { supabase } from "@/lib/supabase";
-import { formatWhen, useNow, type Listing as ListingRow } from "@/lib/listings";
+import { addDays, startOfDay, startsDuring } from "@/lib/discover";
+import { isMultiDay, useNow } from "@/lib/listings";
 import {
   clearSavedIds,
   hasExpired,
@@ -18,18 +29,28 @@ import {
   writeSavedIds,
 } from "@/lib/saved";
 
-type Listing = Pick<
-  ListingRow,
-  | "id"
-  | "title"
-  | "description"
-  | "image_url"
-  | "category"
-  | "listing_type"
-  | "start_at"
-  | "end_at"
-  | "city"
->;
+type Listing = LinkCardListing;
+
+const SOON_DAYS = 7;
+
+const FILTERS = ["All", "Happening soon", "Still running"] as const;
+type Filter = (typeof FILTERS)[number];
+
+function matchesFilter(listing: Listing, filter: Filter, now: Date) {
+  const today = startOfDay(now);
+
+  if (filter === "Happening soon") {
+    return startsDuring(listing, today, addDays(today, SOON_DAYS));
+  }
+  if (filter === "Still running") {
+    return (
+      isMultiDay(listing) &&
+      listing.start_at !== null &&
+      new Date(listing.start_at) < today
+    );
+  }
+  return true;
+}
 
 export default function SavedPage() {
   const { savedIds, ready } = useSavedIds();
@@ -39,6 +60,7 @@ export default function SavedPage() {
   // listing is gone (expired or no longer approved).
   const [byId, setById] = useState<Record<string, Listing | null>>({});
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<Filter>("All");
 
   const missingIds = savedIds.filter((id) => !(id in byId));
   const missingKey = missingIds.join(",");
@@ -55,7 +77,7 @@ export default function SavedPage() {
       const { data, error } = await supabase
         .from("listings")
         .select(
-          "id, title, description, image_url, category, listing_type, start_at, end_at, city"
+          "id, title, image_url, category, listing_type, start_at, end_at, address, city"
         )
         .in("id", ids)
         .eq("status", "approved");
@@ -105,6 +127,18 @@ export default function SavedPage() {
     .map((id) => byId[id])
     .filter((listing): listing is Listing => Boolean(listing));
 
+  // Only offer filters that would show something.
+  const filters = FILTERS.filter(
+    (item) =>
+      item === "All" ||
+      (now && listings.some((listing) => matchesFilter(listing, item, now)))
+  );
+  const activeFilter = filters.includes(filter) ? filter : "All";
+  const shown = now
+    ? listings.filter((listing) => matchesFilter(listing, activeFilter, now))
+    : listings;
+  const tiles = mosaicTiles(shown.length);
+
   const loading = !ready || (missingIds.length > 0 && !error);
 
   function clearAllSaved() {
@@ -125,7 +159,7 @@ export default function SavedPage() {
           <button
             type="button"
             onClick={clearAllSaved}
-            className="text-sm text-muted underline decoration-sand underline-offset-4 transition-colors hover:text-red-800"
+            className="min-h-10 text-sm text-muted link-gold"
           >
             Clear all saved
           </button>
@@ -140,65 +174,64 @@ export default function SavedPage() {
         ) : error ? (
           <div
             role="alert"
-            className="rounded-2xl border border-sand bg-paper p-6"
+            className="panel p-6"
           >
             <p className="text-red-800">Could not load your saved events.</p>
             <p className="mt-2 text-sm text-muted">{error}</p>
           </div>
         ) : listings.length === 0 ? (
-          <div className="rounded-3xl border border-sand bg-paper px-6 py-16 text-center">
-            <HeartIcon className="mx-auto h-8 w-8 text-gold" />
-            <p className="mt-4 font-display text-2xl">Nothing saved just yet</p>
-            <p className="mt-2 text-sm text-muted">
-              Tap the heart on anything you want to remember.
-            </p>
-            <Link href="/" className="btn-primary mt-7">
+          <EmptyState
+            icon={<HeartIcon className="h-7 w-7" />}
+            title="Nothing saved just yet"
+            description="Tap the heart on anything you want to remember."
+          >
+            <Link href="/" className="btn-primary">
               Discover events
             </Link>
-          </div>
+          </EmptyState>
         ) : (
-          <div className={`${CARD_GRID} lg:pb-12`}>
-            {listings.map((listing) => (
-              <article key={listing.id} className="group">
-                <Link href={`/events/${listing.id}`} className="block">
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-cream shadow-card transition-shadow duration-300 group-hover:shadow-lift sm:rounded-3xl">
-                    <ListingImage
-                      src={listing.image_url}
-                      title={listing.title}
-                      category={listing.category}
-                      sizes="(min-width: 1024px) 720px, 95vw"
-                      className="transition-transform duration-700 group-hover:scale-[1.03]"
-                    />
-                  </div>
-                  <p className="mt-4 text-xs text-gold-deep">
-                    {listing.listing_type === "deal"
-                      ? "Local deal"
-                      : listing.category || "Event"}
-                  </p>
-                  <h2 className="mt-1 line-clamp-3 font-display text-lg leading-snug sm:text-xl">
-                    {listing.title}
-                  </h2>
-                  <p className="mt-1.5 text-sm text-charcoal">
-                    {formatWhen(listing, now)}
-                  </p>
-                  <p className="text-sm text-muted">
-                    {listing.city || "Location details coming soon"}
-                  </p>
-                </Link>
-
-                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 [&_.btn-secondary]:px-4 [&_.btn-secondary]:py-2">
-                  <PlanButton id={listing.id} />
-                  <button
-                    type="button"
-                    onClick={() => removeSavedId(listing.id)}
-                    className="text-sm text-muted transition-colors hover:text-red-800"
+          <>
+            {filters.length > 1 && (
+              <div className="no-scrollbar -mx-5 mb-8 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:px-0">
+                {filters.map((item) => (
+                  <FilterChip
+                    key={item}
+                    active={activeFilter === item}
+                    onClick={() => setFilter(item)}
                   >
-                    Remove
-                  </button>
+                    {item}
+                  </FilterChip>
+                ))}
+              </div>
+            )}
+
+            <div className={MOSAIC_GRID}>
+              {shown.map((listing, index) => (
+                <div
+                  key={listing.id}
+                  className={`min-w-0 ${tiles[index].span}`}
+                >
+                  <ListingLinkCard
+                    listing={listing}
+                    now={now}
+                    shape={tiles[index].shape}
+                  >
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 [&_.btn-secondary]:px-4 [&_.btn-secondary]:py-2">
+                      <PlanButton id={listing.id} />
+                      <button
+                        type="button"
+                        onClick={() => removeSavedId(listing.id)}
+                        aria-label={`Remove ${listing.title} from saved`}
+                        className="min-h-10 text-sm text-muted transition-colors hover:text-ink"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </ListingLinkCard>
                 </div>
-              </article>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </main>
