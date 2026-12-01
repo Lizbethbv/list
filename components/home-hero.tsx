@@ -27,7 +27,7 @@ export function HomeHero({
   return (
     <section className="mx-auto grid max-w-7xl gap-x-16 gap-y-6 px-5 pt-7 sm:gap-y-9 sm:px-8 sm:pt-12 lg:grid-cols-[1fr_30rem] lg:items-end">
       <div className="min-w-0">
-        <p className="eyebrow">Atlanta, Georgia</p>
+        <p className="eyebrow">Atlanta, Georgia · Your city guide</p>
         <h1 className="mt-3 type-hero sm:mt-5">
           Your next thing is{" "}
           {/* Padding keeps the italic's edges inside the gradient. */}

@@ -10,8 +10,8 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-5">
       <div>
-        <span className="bg-metallic mb-6 block h-0.5 w-10 rounded-full" />
-        <h1 className="font-display text-4xl tracking-tight sm:text-6xl">
+        <span className="gold-rule mb-6" />
+        <h1 className="type-page">
           {title}
         </h1>
         <p className="mt-3 text-muted">{description}</p>

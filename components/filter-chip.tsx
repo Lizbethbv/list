@@ -15,7 +15,7 @@ export function FilterChip({
       className={`min-h-10 whitespace-nowrap rounded-full border px-4 text-sm transition-colors ${
         active
           ? "border-ink bg-ink text-ivory"
-          : "border-sand text-charcoal hover:border-gold"
+          : "border-sand bg-ivory text-charcoal hover:border-gold"
       }`}
     >
       {children}

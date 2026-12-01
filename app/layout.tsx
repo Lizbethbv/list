@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { Bodoni_Moda, Geist } from "next/font/google";
+import { Bodoni_Moda, DM_Sans } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
-import { MobileNav, NavLinks } from "@/components/nav-links";
+import { FooterLinks, MobileNav, NavLinks } from "@/components/nav-links";
+import { ArchLine, SteppedDivider } from "@/components/ornaments";
 import { SantaHat } from "@/components/santa-hat";
 import { Snowfall } from "@/components/snowfall";
 import { SEASONAL } from "@/lib/seasonal";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
 });
 
@@ -41,7 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${bodoni.variable} h-full antialiased`}
+      className={`${dmSans.variable} ${bodoni.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <header className="sticky top-0 z-40 border-b border-sand bg-ivory/95 backdrop-blur-md">
@@ -57,11 +58,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         <div className="flex-1">{children}</div>
 
-        <footer className="mt-20 border-t border-sand px-5 pb-28 pt-12 text-center md:pb-12">
-          <Wordmark className="text-xl" />
-          <p className="mt-3 font-display text-base italic text-muted">
+        <footer className="plaster mt-24 bg-cream px-5 pb-28 text-center md:pb-14">
+          <SteppedDivider className="mx-auto -translate-y-1/2 bg-ivory" />
+          <div className="relative mx-auto mt-6 flex h-44 w-52 flex-col items-center justify-end pb-5">
+            <ArchLine className="absolute inset-0 h-full w-full" />
+            <Wordmark className="text-2xl" />
+            <p className="mt-2 text-xs text-muted">Atlanta, Georgia</p>
+          </div>
+          <p className="mt-7 font-display text-lg italic text-charcoal">
             Your city. Your plans. Your LIZT.
           </p>
+          <FooterLinks />
         </footer>
 
         <MobileNav />

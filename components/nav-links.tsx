@@ -40,7 +40,7 @@ function DesktopLinks({ pathname }: { pathname: string | null }) {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`relative py-1.5 text-sm transition-colors hover:text-ink ${
+            className={`group relative py-1.5 text-sm transition-colors hover:text-ink ${
               active ? "text-ink" : "text-muted"
             }`}
           >
@@ -50,9 +50,11 @@ function DesktopLinks({ pathname }: { pathname: string | null }) {
                 {savedIds.length}
               </span>
             )}
-            {active && (
-              <span className="bg-metallic absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full" />
-            )}
+            <span
+              className={`bg-metallic absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full transition-transform duration-300 ${
+                active ? "" : "scale-x-0 group-hover:scale-x-100"
+              }`}
+            />
           </Link>
         );
       })}
@@ -85,7 +87,9 @@ function MobileTabs({ pathname }: { pathname: string | null }) {
                 <span className="bg-metallic absolute top-0 h-0.5 w-8 rounded-full" />
               )}
               <span className="relative">
-                <Icon className="h-[22px] w-[22px]" />
+                <Icon
+                  className={`h-[22px] w-[22px] ${active ? "text-gold-deep" : ""}`}
+                />
                 {href === "/saved" && savedIds.length > 0 && (
                   <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] leading-4 tabular-nums text-ivory">
                     {savedIds.length}
@@ -97,6 +101,25 @@ function MobileTabs({ pathname }: { pathname: string | null }) {
           );
         })}
       </div>
+    </nav>
+  );
+}
+
+export function FooterLinks() {
+  return (
+    <nav
+      aria-label="Footer"
+      className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-1"
+    >
+      {DESTINATIONS.map(({ href, label }) => (
+        <Link
+          key={href}
+          href={href}
+          className="py-2 text-sm text-muted transition-colors hover:text-ink"
+        >
+          {label}
+        </Link>
+      ))}
     </nav>
   );
 }

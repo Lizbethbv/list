@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image, { type ImageLoader } from "next/image";
+import { ArchLine } from "@/components/ornaments";
 
 // Unsplash resizes its own images, so ask it for the size each screen needs.
 const unsplashLoader: ImageLoader = ({ src, width, quality }) => {
@@ -38,9 +39,9 @@ export function ListingImage({
 
   if (!src || failedSrc === src) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center bg-cream p-5 text-center">
-        <div className="absolute inset-3 rounded-[inherit] border border-gold/40" />
-        <span className="font-display text-xl italic leading-tight text-gold-deep">
+      <div className="plaster absolute inset-0 flex items-center justify-center bg-cream p-5 text-center">
+        <ArchLine className="absolute bottom-0 left-1/2 aspect-[4/5] h-[86%] max-w-[78%] -translate-x-1/2" />
+        <span className="relative font-display text-xl italic leading-tight text-gold-deep">
           {category || "LIZT"}
         </span>
       </div>

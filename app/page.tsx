@@ -2,11 +2,12 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/lib/categories";
+import { CategoryArches } from "@/components/category-arches";
 import { EmptyState } from "@/components/empty-state";
 import { FilterChip } from "@/components/filter-chip";
 import { HolidayBanner } from "@/components/holiday-banner";
 import { HomeHero } from "@/components/home-hero";
-import { HomeSection } from "@/components/home-section";
+import { HomeSection, ListingSpread } from "@/components/home-section";
 import { ChevronDownIcon, SearchIcon } from "@/components/icons";
 import {
   CARD_GRID,
@@ -17,12 +18,15 @@ import {
 } from "@/components/listing-card";
 import { ListingDialog } from "@/components/listing-dialog";
 import {
-  isMultiDay,
-  listingCategories,
-  runsDuring,
-  useNow,
-  type Listing,
-} from "@/lib/listings";
+  dateRange,
+  editorialSections,
+  isFreeOrUnder25,
+  matchesDate,
+  startsDuring,
+  type DiscoverListing,
+  type SectionFilter,
+} from "@/lib/discover";
+import { listingCategories, useNow, type Listing } from "@/lib/listings";
 import { useProfile } from "@/lib/profile";
 import { hasExpired } from "@/lib/saved";
 import { SEASONAL } from "@/lib/seasonal";
@@ -37,71 +41,11 @@ const shortcuts = [
   "Free things to do",
 ];
 
-function startOfDay(date: Date) {
-  const result = new Date(date);
-  result.setHours(0, 0, 0, 0);
-  return result;
-}
-
-function addDays(date: Date, days: number) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-// The days a date shortcut covers, as [from, to).
-function dateRange(filter: string, now: Date) {
-  const today = startOfDay(now);
-
-  if (filter === "Today") return { from: today, to: addDays(today, 1) };
-
-  if (filter === "Tomorrow") {
-    return { from: addDays(today, 1), to: addDays(today, 2) };
-  }
-
-  if (filter === "This weekend") {
-    const day = now.getDay();
-    const saturday = addDays(today, day === 0 ? -1 : 6 - day);
-    return { from: saturday, to: addDays(saturday, 2) };
-  }
-
-  return null;
-}
-
-function startsDuring(listing: Listing, from: Date, to: Date) {
-  if (!listing.start_at) return false;
-  const start = new Date(listing.start_at);
-  return start >= from && start < to;
-}
-
-function matchesDate(listing: Listing, filter: string, now: Date) {
-  const range = dateRange(filter, now);
-  if (!range) return true;
-  if (listing.listing_type !== "event") return false;
-
-  return (
-    startsDuring(listing, range.from, range.to) ||
-    runsDuring(listing, range.from, range.to)
-  );
-}
-
-function isFreeOrUnder25(listing: Listing) {
-  return (
-    listing.price_type === "free" ||
-    (listing.price_max !== null && listing.price_max < 25)
-  );
-}
-
-// Below this, a section would only repeat the grid underneath it.
-const MIN_SECTION = 2;
-const MAX_SECTION = 8;
-
-function scrollToDiscover() {
-  document.getElementById("discover")?.scrollIntoView({ behavior: "smooth" });
-}
+// Category photos need company; fewer than this repeats the grid below.
+const MIN_CATEGORY_TILES = 3;
 
 export default function Home() {
-  const [listings, setListings] = useState<Listing[]>([]);
+  const [listings, setListings] = useState<DiscoverListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -109,14 +53,32 @@ export default function Home() {
   const [category, setCategory] = useState("All");
   const [dateFilter, setDateFilter] = useState("Everything");
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const [scrollRequest, setScrollRequest] = useState(0);
   const { profile } = useProfile();
   const now = useNow();
 
   // Next keeps this page alive when you navigate away. Close the pop-up so
   // it isn't still open when you come back.
   useLayoutEffect(() => {
-    return () => setSelectedListing(null);
+    return () => {
+      setSelectedListing(null);
+      setScrollRequest(0);
+    };
   }, []);
+
+  // Scroll only once the new results are on the page. Filtering hides the
+  // sections above, which would move the target partway through.
+  useEffect(() => {
+    if (scrollRequest === 0) return;
+
+    document
+      .getElementById("discover")
+      ?.scrollIntoView({ behavior: "smooth" });
+  }, [scrollRequest]);
+
+  function scrollToDiscover() {
+    setScrollRequest((request) => request + 1);
+  }
 
   // Fetch approved listings from Supabase.
   useEffect(() => {
@@ -124,7 +86,7 @@ export default function Home() {
       const { data, error } = await supabase
         .from("listings")
         .select(
-          "id, title, description, image_url, category, categories, listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url"
+          "id, title, description, image_url, category, categories, listing_type, start_at, end_at, price_type, price_min, price_max, address, city, status, source_url, created_at"
         )
         .eq("status", "approved")
         .order("start_at", {
@@ -136,7 +98,7 @@ export default function Home() {
         setError(error.message);
       } else {
         setError("");
-        setListings((data ?? []) as Listing[]);
+        setListings((data ?? []) as DiscoverListing[]);
       }
 
       setLoading(false);
@@ -162,6 +124,19 @@ export default function Home() {
     setBudget("Everything");
     setCategory("All");
     setDateFilter("Everything");
+  }
+
+  function chooseCategory(name: string) {
+    showEverything();
+    setCategory(name);
+    scrollToDiscover();
+  }
+
+  function applyFilter(filter: SectionFilter) {
+    showEverything();
+    setDateFilter(filter.date ?? "Everything");
+    setBudget(filter.budget ?? "Everything");
+    scrollToDiscover();
   }
 
   const liveListings = now
@@ -226,40 +201,29 @@ export default function Home() {
   const featured =
     liveListings.find((listing) => listing.image_url) ?? liveListings[0];
 
-  const others = liveListings.filter((listing) => listing !== featured);
-  const today = now && startOfDay(now);
   const sections =
-    !now || !today || filtersActive
-      ? []
-      : [
-          {
-            title: "This week",
-            description: "Starting in the next seven days.",
-            listings: others.filter((listing) =>
-              startsDuring(listing, today, addDays(today, 7))
-            ),
-          },
-          {
-            title: "Still running",
-            description: "Already open. Check the listing for dates and times.",
-            listings: others.filter(
-              (listing) =>
-                isMultiDay(listing) &&
-                listing.start_at !== null &&
-                new Date(listing.start_at) < today
-            ),
-          },
-          {
-            title: "Free & under $25",
-            description: "Good plans, gentle on the budget.",
-            listings: others.filter(isFreeOrUnder25),
-          },
-        ]
-          .filter((section) => section.listings.length >= MIN_SECTION)
-          .map((section) => ({
-            ...section,
-            listings: section.listings.slice(0, MAX_SECTION),
-          }));
+    now && !filtersActive
+      ? editorialSections(
+          liveListings.filter((listing) => listing !== featured),
+          now
+        )
+      : [];
+
+  // Give each category a photo no other category is using, when it can.
+  const usedPhotos = new Set<string | null>();
+  const categoryTiles = CATEGORY_OPTIONS.filter((name) =>
+    liveCategories.has(name)
+  ).map((name) => {
+    const matches = liveListings.filter((listing) =>
+      listingCategories(listing).includes(name)
+    );
+    const cover =
+      matches.find(
+        (listing) => listing.image_url && !usedPhotos.has(listing.image_url)
+      ) ?? matches[0];
+    usedPhotos.add(cover.image_url);
+    return { name, count: matches.length, cover };
+  });
 
   // Without filters, the grid picks up where the cover and sections leave
   // off. Any search or filter lists every match.
@@ -353,24 +317,30 @@ export default function Home() {
       {SEASONAL.holidayBanner && (
         <HolidayBanner
           hasHolidayPlans={waiting || liveCategories.has("Holiday")}
-          onExplore={() => {
-            showEverything();
-            setCategory("Holiday");
-            scrollToDiscover();
-          }}
+          onExplore={() => chooseCategory("Holiday")}
         />
       )}
 
-      {sections.map(({ title, description, listings: items }) => (
-        <HomeSection
-          key={title}
-          title={title}
-          description={description}
-          listings={items}
-          now={now}
-          onOpen={setSelectedListing}
-        />
-      ))}
+      {categoryTiles.length >= MIN_CATEGORY_TILES && (
+        <CategoryArches tiles={categoryTiles} onChoose={chooseCategory} />
+      )}
+
+      {sections.map((section, index) => {
+        const { filter } = section;
+
+        return (
+          <HomeSection
+            key={section.title}
+            section={section}
+            layout={
+              index % 2 === 1 && section.listings.length >= 3 ? "story" : "row"
+            }
+            now={now}
+            onOpen={setSelectedListing}
+            onSeeAll={filter && (() => applyFilter(filter))}
+          />
+        );
+      })}
 
       <section
         id="discover"
@@ -389,7 +359,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={showEverything}
-                className="min-h-10 text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
+                className="min-h-10 text-sm text-muted link-gold"
               >
                 Show everything
               </button>
@@ -471,18 +441,32 @@ export default function Home() {
             </EmptyState>
           ) : (
             <div className={MOSAIC_GRID}>
-              {gridListings.map((listing, index) => (
-                <div key={listing.id} className={tiles[index].span}>
-                  <ListingCard
-                    listing={listing}
-                    now={now}
-                    onOpen={() => setSelectedListing(listing)}
-                    shape={tiles[index].shape}
-                    sizes="(min-width: 1024px) 1000px, 100vw"
-                    note={dateNote(listing)}
-                  />
-                </div>
-              ))}
+              {gridListings.map((listing, index) => {
+                const open = () => setSelectedListing(listing);
+                const isLast = index === gridListings.length - 1;
+
+                return (
+                  <div key={listing.id} className={tiles[index].span}>
+                    {isLast && tiles[index].fullRow ? (
+                      <ListingSpread
+                        listing={listing}
+                        now={now}
+                        onOpen={open}
+                        note={dateNote(listing)}
+                      />
+                    ) : (
+                      <ListingCard
+                        listing={listing}
+                        now={now}
+                        onOpen={open}
+                        shape={tiles[index].shape}
+                        sizes="(min-width: 1024px) 1000px, 100vw"
+                        note={dateNote(listing)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

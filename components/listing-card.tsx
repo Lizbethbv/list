@@ -47,7 +47,7 @@ export function ListingCard({
       </div>
 
       <div className="px-0.5 pt-3.5 sm:px-1 sm:pt-4">
-        <p className="text-xs text-gold-deep">
+        <p className="label">
           {listing.listing_type === "deal" ? "Local deal" : listing.category}
         </p>
         <h3 className="mt-1 type-card">
@@ -89,12 +89,13 @@ export const MOSAIC_GRID =
 const TALL = "lg:aspect-auto lg:h-[26rem] xl:h-[30rem]";
 const SQUARE = "lg:aspect-square lg:h-auto";
 
-type Tile = { span: string; shape: string };
+// fullRow: this tile has the last row to itself, on every screen size.
+type Tile = { span: string; shape: string; fullRow: boolean };
 
 // Desktop rows alternate three photos with a wide-and-tall pair, always in
 // order. A short last row is widened so it still fills the page.
-function desktopTiles(count: number): Tile[] {
-  const tiles: Tile[] = [];
+function desktopTiles(count: number) {
+  const tiles: Omit<Tile, "fullRow">[] = [];
   let row = 0;
 
   while (tiles.length < count) {
@@ -122,7 +123,7 @@ function desktopTiles(count: number): Tile[] {
 }
 
 // Phones: two columns of mixed heights. An odd last card spans both.
-function mobileTile(index: number, count: number): Tile {
+function mobileTile(index: number, count: number) {
   if (count % 2 === 1 && index === count - 1) {
     return { span: "col-span-2", shape: "aspect-[3/2]" };
   }
@@ -138,6 +139,8 @@ export function mosaicTiles(count: number): Tile[] {
     return {
       span: `${mobile.span} ${desktop.span}`,
       shape: `${mobile.shape} ${desktop.shape}`,
+      fullRow:
+        mobile.span === "col-span-2" && desktop.span === "lg:col-span-6",
     };
   });
 }

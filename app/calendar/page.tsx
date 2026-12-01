@@ -263,7 +263,7 @@ function Calendar({ today }: { today: Date }) {
     `flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm transition-colors ${
       active
         ? "border-ink bg-ink text-ivory"
-        : "border-sand text-charcoal hover:border-gold"
+        : "border-sand bg-ivory text-charcoal hover:border-gold"
     }`;
 
   return (
