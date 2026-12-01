@@ -2,18 +2,23 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/lib/categories";
+import { EmptyState } from "@/components/empty-state";
+import { FilterChip } from "@/components/filter-chip";
+import { HomeHero } from "@/components/home-hero";
+import { HomeSection } from "@/components/home-section";
 import { ChevronDownIcon, SearchIcon } from "@/components/icons";
 import {
   CARD_GRID,
   CardSkeletons,
   ListingCard,
+  MOSAIC_GRID,
+  mosaicTiles,
 } from "@/components/listing-card";
 import { ListingDialog } from "@/components/listing-dialog";
-import { ListingImage } from "@/components/listing-image";
 import {
-  formatVenue,
-  formatWhen,
+  isMultiDay,
   listingCategories,
+  runsDuring,
   useNow,
   type Listing,
 } from "@/lib/listings";
@@ -36,59 +41,58 @@ function startOfDay(date: Date) {
   return result;
 }
 
-function isSameDay(first: Date, second: Date) {
-  return (
-    first.getFullYear() === second.getFullYear() &&
-    first.getMonth() === second.getMonth() &&
-    first.getDate() === second.getDate()
-  );
+function addDays(date: Date, days: number) {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
+  return result;
 }
 
-function matchesDate(listing: Listing, filter: string, now: Date) {
-  if (filter === "Everything" || filter === "Free things to do") {
-    return true;
-  }
+// The days a date shortcut covers, as [from, to).
+function dateRange(filter: string, now: Date) {
+  const today = startOfDay(now);
 
-  if (listing.listing_type !== "event" || !listing.start_at) {
-    return false;
-  }
-
-  const eventDate = new Date(listing.start_at);
-  if (Number.isNaN(eventDate.getTime())) return false;
-
-  if (filter === "Today") {
-    return isSameDay(eventDate, now);
-  }
+  if (filter === "Today") return { from: today, to: addDays(today, 1) };
 
   if (filter === "Tomorrow") {
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    return isSameDay(eventDate, tomorrow);
+    return { from: addDays(today, 1), to: addDays(today, 2) };
   }
 
   if (filter === "This weekend") {
     const day = now.getDay();
-    const saturday = startOfDay(now);
-
-    if (day === 0) {
-      saturday.setDate(saturday.getDate() - 1);
-    } else {
-      saturday.setDate(saturday.getDate() + ((6 - day) % 7));
-    }
-
-    const sunday = new Date(saturday);
-    sunday.setDate(sunday.getDate() + 1);
-
-    const eventDay = startOfDay(eventDate);
-
-    return (
-      eventDay.getTime() >= saturday.getTime() &&
-      eventDay.getTime() <= sunday.getTime()
-    );
+    const saturday = addDays(today, day === 0 ? -1 : 6 - day);
+    return { from: saturday, to: addDays(saturday, 2) };
   }
 
-  return true;
+  return null;
 }
+
+function startsDuring(listing: Listing, from: Date, to: Date) {
+  if (!listing.start_at) return false;
+  const start = new Date(listing.start_at);
+  return start >= from && start < to;
+}
+
+function matchesDate(listing: Listing, filter: string, now: Date) {
+  const range = dateRange(filter, now);
+  if (!range) return true;
+  if (listing.listing_type !== "event") return false;
+
+  return (
+    startsDuring(listing, range.from, range.to) ||
+    runsDuring(listing, range.from, range.to)
+  );
+}
+
+function isFreeOrUnder25(listing: Listing) {
+  return (
+    listing.price_type === "free" ||
+    (listing.price_max !== null && listing.price_max < 25)
+  );
+}
+
+// Below this, a section would only repeat the grid underneath it.
+const MIN_SECTION = 2;
+const MAX_SECTION = 8;
 
 function scrollToDiscover() {
   document.getElementById("discover")?.scrollIntoView({ behavior: "smooth" });
@@ -158,25 +162,29 @@ export default function Home() {
     setDateFilter("Everything");
   }
 
-  const query = search.toLowerCase().trim();
+  const liveListings = now
+    ? listings.filter((listing) => !hasExpired(listing, now))
+    : [];
+
+  // Only offer categories that have something in them right now.
+  const liveCategories = new Set(liveListings.flatMap(listingCategories));
   const hasInterests = profile.interests.length > 0;
-  const categories = hasInterests
-    ? [FOR_YOU, ...CATEGORY_OPTIONS]
-    : CATEGORY_OPTIONS;
+  const categories = [
+    ...(hasInterests ? [FOR_YOU] : []),
+    ...CATEGORY_OPTIONS.filter(
+      (item) => item === "All" || liveCategories.has(item)
+    ),
+  ];
 
-  // If the interests were cleared while "For you" was on, show everything.
-  const activeCategory =
-    category === FOR_YOU && !hasInterests ? "All" : category;
+  // If the chosen category is no longer offered, show everything.
+  const activeCategory = categories.includes(category) ? category : "All";
 
+  const query = search.toLowerCase().trim();
   const filtersActive =
     query !== "" ||
     budget !== "Everything" ||
     activeCategory !== "All" ||
     dateFilter !== "Everything";
-
-  const liveListings = now
-    ? listings.filter((listing) => !hasExpired(listing, now))
-    : [];
 
   const filteredListings = liveListings.filter((listing) => {
     const itsCategories = listingCategories(listing);
@@ -196,9 +204,7 @@ export default function Home() {
     const matchesBudget =
       budget === "Everything" ||
       (budget === "Free" && listing.price_type === "free") ||
-      (budget === "Under $25" &&
-        (listing.price_type === "free" ||
-          (listing.price_max !== null && listing.price_max < 25)));
+      (budget === "Under $25" && isFreeOrUnder25(listing));
 
     const matchesCategory =
       activeCategory === "All" ||
@@ -214,125 +220,154 @@ export default function Home() {
     );
   });
 
+  const waiting = loading || !now;
   const featured =
     liveListings.find((listing) => listing.image_url) ?? liveListings[0];
-  const waiting = loading || !now;
+
+  const others = liveListings.filter((listing) => listing !== featured);
+  const today = now && startOfDay(now);
+  const sections =
+    !now || !today || filtersActive
+      ? []
+      : [
+          {
+            title: "This week",
+            description: "Starting in the next seven days.",
+            listings: others.filter((listing) =>
+              startsDuring(listing, today, addDays(today, 7))
+            ),
+          },
+          {
+            title: "Still running",
+            description: "Already open. Check the listing for dates and times.",
+            listings: others.filter(
+              (listing) =>
+                isMultiDay(listing) &&
+                listing.start_at !== null &&
+                new Date(listing.start_at) < today
+            ),
+          },
+          {
+            title: "Free & under $25",
+            description: "Good plans, gentle on the budget.",
+            listings: others.filter(isFreeOrUnder25),
+          },
+        ]
+          .filter((section) => section.listings.length >= MIN_SECTION)
+          .map((section) => ({
+            ...section,
+            listings: section.listings.slice(0, MAX_SECTION),
+          }));
+
+  // Without filters, the grid picks up where the cover and sections leave
+  // off. Any search or filter lists every match.
+  const shownAbove = new Set(
+    filtersActive
+      ? []
+      : [
+          ...(featured ? [featured] : []),
+          ...sections.flatMap((section) => section.listings),
+        ]
+  );
+  const gridListings = filteredListings.filter(
+    (listing) => !shownAbove.has(listing)
+  );
+  const tiles = mosaicTiles(gridListings.length);
+
+  const total = filteredListings.length;
+  const range = now ? dateRange(dateFilter, now) : null;
+
+  // Long runs match a date without our knowing they're open that day.
+  function dateNote(listing: Listing) {
+    return range && !startsDuring(listing, range.from, range.to)
+      ? "Check dates"
+      : undefined;
+  }
+
+  function resultSummary() {
+    if (waiting || error) return "The local lineup";
+    const count = `${total} ${total === 1 ? "listing" : "listings"}`;
+    if (dateFilter !== "Everything") {
+      return `${count}, ${dateFilter.toLowerCase()}`;
+    }
+    return shownAbove.size > 0
+      ? `${count}, including ${shownAbove.size} shown above`
+      : count;
+  }
 
   return (
     <main>
-      <section className="mx-auto grid max-w-7xl gap-10 px-5 pb-14 pt-10 sm:px-8 sm:pt-16 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-16 lg:pb-20">
-        <div className="min-w-0">
-          <p className="eyebrow">Atlanta, Georgia</p>
+      <HomeHero
+        featured={featured}
+        waiting={waiting && !error}
+        now={now}
+        onOpen={setSelectedListing}
+      >
+        <p className="text-base leading-7 text-muted">
+          Cute plans, local finds, hidden gems, and things to do. Discover what
+          is happening around you without blowing your budget.
+        </p>
 
-          <h1 className="mt-5 font-display text-5xl leading-[1.04] tracking-tight sm:text-7xl">
-            Your next thing is{" "}
-            {/* Padding keeps the italic's edges inside the gradient. */}
-            <em className="text-metallic -mr-2 pb-2 pr-2">out there.</em>
-          </h1>
+        <form
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            scrollToDiscover();
+          }}
+          className="mt-5 flex items-center gap-2 rounded-full border border-sand bg-paper p-1.5 pl-5 shadow-card transition-colors focus-within:border-gold"
+        >
+          <SearchIcon className="h-[18px] w-[18px] text-muted" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Pilates, markets, live music"
+            aria-label="Search listings"
+            className="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
+          />
+          <button type="submit" className="btn-primary px-5 sm:px-6">
+            <span className="sm:hidden">Find</span>
+            <span className="hidden sm:inline">Find my plans</span>
+          </button>
+        </form>
 
-          <p className="mt-6 max-w-lg text-base leading-7 text-muted sm:text-lg sm:leading-8">
-            Cute plans, local finds, hidden gems, and things to do. Discover
-            what is happening around you without blowing your budget.
-          </p>
-
-          <form
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              scrollToDiscover();
-            }}
-            className="mt-8 flex max-w-xl items-center gap-2 rounded-full border border-sand bg-paper p-1.5 pl-5 shadow-card transition-colors focus-within:border-gold"
-          >
-            <SearchIcon className="h-[18px] w-[18px] text-muted" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Pilates, markets, live music"
-              aria-label="Search listings"
-              className="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
-            />
-            <button type="submit" className="btn-primary px-5 sm:px-6">
-              <span className="sm:hidden">Find</span>
-              <span className="hidden sm:inline">Find my plans</span>
-            </button>
-          </form>
-
-          <div className="no-scrollbar -mx-5 mt-5 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
-            {shortcuts.map((item) => {
-              const active =
+        <div className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {shortcuts.map((item) => (
+            <FilterChip
+              key={item}
+              active={
                 item === "Free things to do"
                   ? budget === "Free"
-                  : dateFilter === item;
-
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => handleShortcut(item)}
-                  aria-pressed={active}
-                  className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${
-                    active
-                      ? "border-ink bg-ink text-ivory"
-                      : "border-sand text-charcoal hover:border-gold"
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
+                  : dateFilter === item
+              }
+              onClick={() => handleShortcut(item)}
+            >
+              {item}
+            </FilterChip>
+          ))}
         </div>
+      </HomeHero>
 
-        {waiting && !error ? (
-          <div
-            aria-hidden="true"
-            className="aspect-square animate-pulse rounded-3xl bg-cream lg:aspect-[4/5]"
-          />
-        ) : featured ? (
-          <article className="group relative aspect-square overflow-hidden rounded-3xl bg-cream shadow-lift lg:aspect-[4/5]">
-            <ListingImage
-              src={featured.image_url}
-              title={featured.title}
-              category={featured.category}
-              sizes="(min-width: 1024px) 1000px, 150vw"
-              eager
-              className="transition-transform duration-1000 group-hover:scale-[1.02]"
-            />
-            <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-paper p-4 sm:inset-x-5 sm:bottom-5 sm:p-6">
-              <span className="bg-metallic mb-3 block h-0.5 w-10 rounded-full" />
-              <h2 className="font-display text-xl leading-snug sm:text-2xl">
-                <button
-                  type="button"
-                  onClick={() => setSelectedListing(featured)}
-                  className="text-left after:absolute after:-inset-[999px] after:content-['']"
-                >
-                  {featured.title}
-                </button>
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                {formatWhen(featured, now)}, {formatVenue(featured)}
-              </p>
-            </div>
-          </article>
-        ) : null}
-      </section>
+      {sections.map(({ title, description, listings: items }) => (
+        <HomeSection
+          key={title}
+          title={title}
+          description={description}
+          listings={items}
+          now={now}
+          onOpen={setSelectedListing}
+        />
+      ))}
 
       <section
         id="discover"
-        className="mx-auto max-w-7xl scroll-mt-16 px-5 pt-8 sm:px-8"
+        className="section-gap mx-auto max-w-7xl scroll-mt-6 px-5 sm:px-8"
       >
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <h2 className="font-display text-3xl tracking-tight sm:text-4xl">
-              Find your kind of fun
-            </h2>
+            <h2 className="type-section">Find your kind of fun</h2>
             <p aria-live="polite" className="mt-2 text-sm text-muted">
-              {waiting || error
-                ? "The local lineup"
-                : `${filteredListings.length} ${
-                    filteredListings.length === 1 ? "listing" : "listings"
-                  }${dateFilter === "Everything" ? "" : `, ${dateFilter.toLowerCase()}`}`}
+              {resultSummary()}
             </p>
           </div>
 
@@ -341,7 +376,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={showEverything}
-                className="text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
+                className="min-h-10 text-sm text-muted underline decoration-gold underline-offset-4 transition-colors hover:text-ink"
               >
                 Show everything
               </button>
@@ -398,38 +433,43 @@ export default function Home() {
             <div className={CARD_GRID}>
               <CardSkeletons />
             </div>
-          ) : filteredListings.length > 0 ? (
-            <div className={`${CARD_GRID} lg:pb-12`}>
-              {filteredListings.map((listing) => (
-                <ListingCard
-                  key={listing.id}
-                  listing={listing}
-                  now={now}
-                  onOpen={() => setSelectedListing(listing)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-3xl border border-sand bg-paper px-6 py-16 text-center">
-              <p className="font-display text-2xl">
-                {filtersActive
+          ) : total === 0 ? (
+            <EmptyState
+              title={
+                filtersActive
                   ? "No plans found just yet"
-                  : "New plans are on the way"}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {filtersActive
+                  : "New plans are on the way"
+              }
+              description={
+                filtersActive
                   ? "Try another date, search term, category, or budget."
-                  : "Nothing is listed right now. Check back soon."}
-              </p>
+                  : "Nothing is listed right now. Check back soon."
+              }
+            >
               {filtersActive && (
                 <button
                   type="button"
                   onClick={showEverything}
-                  className="btn-secondary mt-6"
+                  className="btn-secondary"
                 >
                   Show everything
                 </button>
               )}
+            </EmptyState>
+          ) : (
+            <div className={MOSAIC_GRID}>
+              {gridListings.map((listing, index) => (
+                <div key={listing.id} className={tiles[index].span}>
+                  <ListingCard
+                    listing={listing}
+                    now={now}
+                    onOpen={() => setSelectedListing(listing)}
+                    shape={tiles[index].shape}
+                    sizes="(min-width: 1024px) 1000px, 100vw"
+                    note={dateNote(listing)}
+                  />
+                </div>
+              ))}
             </div>
           )}
         </div>

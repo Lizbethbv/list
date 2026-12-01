@@ -43,6 +43,14 @@ export function formatVenue(listing: Pick<Listing, "address" | "city">) {
   return listing.address?.split(",")[0].trim() || listing.city;
 }
 
+// Venue plus city, for short captions.
+export function formatPlace(listing: Pick<Listing, "address" | "city">) {
+  const venue = formatVenue(listing);
+  return venue.toLowerCase().includes(listing.city.toLowerCase())
+    ? venue
+    : `${venue}, ${listing.city}`;
+}
+
 type Prices = Pick<Listing, "price_type" | "price_min" | "price_max">;
 
 // Short label for cards.
@@ -84,6 +92,15 @@ export function isMultiDay(listing: Dates) {
   const length =
     new Date(listing.end_at).getTime() - new Date(listing.start_at).getTime();
   return length > DAY_MS;
+}
+
+// A multi-day run that overlaps [from, to). We only know the first and last
+// day, so it may not be open on every day in between.
+export function runsDuring(listing: Dates, from: Date, to: Date) {
+  if (!listing.start_at || !listing.end_at || !isMultiDay(listing)) {
+    return false;
+  }
+  return new Date(listing.start_at) < to && new Date(listing.end_at) >= from;
 }
 
 function shortDate(date: Date) {

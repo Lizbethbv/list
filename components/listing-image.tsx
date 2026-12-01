@@ -54,6 +54,7 @@ export function ListingImage({
       fill
       sizes={sizes}
       loading={eager ? "eager" : "lazy"}
+      fetchPriority={eager ? "high" : "auto"}
       {...(isUnsplash(src) ? { loader: unsplashLoader } : { unoptimized: true })}
       onError={() => setFailedSrc(src)}
       className={`object-cover ${className}`}
