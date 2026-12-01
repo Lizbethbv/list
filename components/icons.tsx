@@ -119,3 +119,43 @@ export const CheckIcon = (p: IconProps) => (
     <path d="m5 12.5 4.5 4.5L19 7.5" />
   </Icon>
 );
+
+// --- Moods ----------------------------------------------------------------
+
+export const GlassIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 4h14l-7 8zM12 12v8M8.5 20h7M7.5 7h9" />
+  </Icon>
+);
+
+export const LeafIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 19c0-9 5-14 14-14 0 9-4 14-11 14-1.5 0-3-.5-3-.5M5 19c2-4 5-7 9-9" />
+  </Icon>
+);
+
+export const MountainIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m3 19 6-11 4 7 2.5-4L21 19z" />
+    <circle cx="17" cy="6" r="1.8" />
+  </Icon>
+);
+
+export const TagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 5.5V11l8.5 8.5a1.5 1.5 0 0 0 2 0l5-5a1.5 1.5 0 0 0 0-2L11 4H5.5A1.5 1.5 0 0 0 4 5.5z" />
+    <circle cx="8.5" cy="8.5" r="1.2" />
+  </Icon>
+);
+
+export const SparkleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M11 4c.8 5 2.5 6.7 7.5 7.5-5 .8-6.7 2.5-7.5 7.5-.8-5-2.5-6.7-7.5-7.5C8.5 10.7 10.2 9 11 4zM19 3.5v4M17 5.5h4" />
+  </Icon>
+);
+
+export const SunIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 16a6 6 0 0 1 12 0M3 16h18M7 20h10M12 4v3M4.8 8.8l1.7 1.7M19.2 8.8l-1.7 1.7" />
+  </Icon>
+);

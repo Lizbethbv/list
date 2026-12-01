@@ -47,36 +47,55 @@ export function HomeSection({
 
       {layout === "story" ? (
         <Story listings={listings} now={now} onOpen={onOpen} />
-      ) : listings.length === 2 ? (
-        <div className="mt-7 grid grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
-          {listings.map((listing) => (
-            <ListingCard
-              key={listing.id}
-              listing={listing}
-              now={now}
-              onOpen={() => onOpen(listing)}
-              shape="aspect-[4/5] sm:aspect-[3/2]"
-              sizes="(min-width: 640px) 800px, 100vw"
-            />
-          ))}
-        </div>
       ) : (
-        <ul className="no-scrollbar -mx-5 mt-4 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 pt-3 sm:-mx-8 sm:scroll-px-8 sm:gap-6 sm:px-8">
-          {listings.map((listing) => (
-            <li
-              key={listing.id}
-              className="w-[60vw] max-w-64 shrink-0 snap-start lg:w-[17.5rem] lg:max-w-none"
-            >
-              <ListingCard
-                listing={listing}
-                now={now}
-                onOpen={() => onOpen(listing)}
-              />
-            </li>
-          ))}
-        </ul>
+        <CardRow listings={listings} now={now} onOpen={onOpen} />
       )}
     </section>
+  );
+}
+
+// Two listings side by side, or a row of photos that scrolls sideways.
+export function CardRow({
+  listings,
+  now,
+  onOpen,
+}: {
+  listings: Listing[];
+  now: Date | null;
+  onOpen: (listing: Listing) => void;
+}) {
+  if (listings.length === 2) {
+    return (
+      <div className="mt-7 grid grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+        {listings.map((listing) => (
+          <ListingCard
+            key={listing.id}
+            listing={listing}
+            now={now}
+            onOpen={() => onOpen(listing)}
+            shape="aspect-[4/5] sm:aspect-[3/2]"
+            sizes="(min-width: 640px) 800px, 100vw"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <ul className="no-scrollbar -mx-5 mt-4 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 pt-3 sm:-mx-8 sm:scroll-px-8 sm:gap-6 sm:px-8">
+      {listings.map((listing) => (
+        <li
+          key={listing.id}
+          className="w-[60vw] max-w-64 shrink-0 snap-start lg:w-[17.5rem] lg:max-w-none"
+        >
+          <ListingCard
+            listing={listing}
+            now={now}
+            onOpen={() => onOpen(listing)}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 

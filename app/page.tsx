@@ -16,6 +16,7 @@ import {
   MOSAIC_GRID,
   mosaicTiles,
 } from "@/components/listing-card";
+import { MoodMatch } from "@/components/mood-match";
 import { ListingDialog } from "@/components/listing-dialog";
 import {
   dateRange,
@@ -27,8 +28,9 @@ import {
   type SectionFilter,
 } from "@/lib/discover";
 import { listingCategories, useNow, type Listing } from "@/lib/listings";
+import { usePlan } from "@/lib/plan";
 import { useProfile } from "@/lib/profile";
-import { hasExpired } from "@/lib/saved";
+import { hasExpired, useSavedIds } from "@/lib/saved";
 import { SEASONAL } from "@/lib/seasonal";
 import { supabase } from "@/lib/supabase";
 
@@ -55,6 +57,8 @@ export default function Home() {
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [scrollRequest, setScrollRequest] = useState(0);
   const { profile } = useProfile();
+  const { savedIds } = useSavedIds();
+  const { items: planItems } = usePlan();
   const now = useNow();
 
   // Next keeps this page alive when you navigate away. Close the pop-up so
@@ -225,6 +229,14 @@ export default function Home() {
     return { name, count: matches.length, cover };
   });
 
+  // Categories already saved or planned, for "Something different".
+  const keptIds = new Set([...savedIds, ...planItems.map((item) => item.id)]);
+  const familiar = new Set(
+    listings
+      .filter((listing) => keptIds.has(listing.id))
+      .flatMap(listingCategories)
+  );
+
   // Without filters, the grid picks up where the cover and sections leave
   // off. Any search or filter lists every match.
   const shownAbove = new Set(
@@ -313,6 +325,13 @@ export default function Home() {
           ))}
         </div>
       </HomeHero>
+
+      <MoodMatch
+        listings={liveListings}
+        familiar={familiar}
+        now={now}
+        onOpen={setSelectedListing}
+      />
 
       {SEASONAL.holidayBanner && (
         <HolidayBanner
