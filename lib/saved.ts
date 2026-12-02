@@ -109,13 +109,6 @@ export function useSavedIds() {
 
 // --- Automatic cleanup ----------------------------------------------------
 
-type ExpirableListing = {
-  id?: string;
-  listing_type: string | null;
-  start_at: string | null;
-  end_at: string | null;
-};
-
 /**
  * Checks saved listings against Supabase.
  *
