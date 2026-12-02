@@ -2,6 +2,8 @@
 
 import { SaveHeart } from "@/components/listing-actions";
 import { ListingImage } from "@/components/listing-image";
+import { cityFullName } from "@/lib/cities";
+import { useSelectedCity } from "@/lib/selected-city";
 import { formatPlace, formatWhen, type Listing } from "@/lib/listings";
 
 /**
@@ -21,13 +23,16 @@ export function HomeHero({
   onOpen: (listing: Listing) => void;
   children: React.ReactNode;
 }) {
+  const city = useSelectedCity();
   const photoClass =
     "relative h-[22rem] rounded-3xl bg-cream sm:h-96 lg:col-span-2 lg:row-start-2 lg:h-[29rem]";
 
   return (
     <section className="mx-auto grid max-w-7xl gap-x-16 gap-y-6 px-5 pt-7 sm:gap-y-9 sm:px-8 sm:pt-12 lg:grid-cols-[1fr_30rem] lg:items-end">
       <div className="min-w-0">
-        <p className="eyebrow">Atlanta, Georgia · Your city guide</p>
+        <p className="eyebrow">
+          {cityFullName(city)} · Your city guide
+        </p>
         <h1 className="mt-3 type-hero sm:mt-5">
           Your next thing is{" "}
           {/* Padding keeps the italic's edges inside the gradient. */}

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Bodoni_Moda, DM_Sans } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
+import { LocationSelector } from "@/components/location-selector";
 import { FooterLinks, MobileNav, NavLinks } from "@/components/nav-links";
 import { ArchLine, SteppedDivider } from "@/components/ornaments";
 import { SantaHat } from "@/components/santa-hat";
 import { Snowfall } from "@/components/snowfall";
+import { cityFullName, CURRENT_CITY } from "@/lib/cities";
 import { SEASONAL } from "@/lib/seasonal";
 
 const dmSans = DM_Sans({
@@ -24,8 +26,7 @@ export const metadata: Metadata = {
     default: "LIZT · Your city. Your plans.",
     template: "%s · LIZT",
   },
-  description:
-    "Discover events, deals, and things to do in Atlanta without blowing your budget.",
+  description: `Discover events, deals, and things to do in ${CURRENT_CITY.name} without blowing your budget.`,
 };
 
 function Wordmark({ className = "" }: { className?: string }) {
@@ -51,8 +52,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Wordmark className="text-2xl" />
               {SEASONAL.santaHat && <SantaHat />}
             </Link>
-            <NavLinks />
-            <span className="text-xs text-muted md:hidden">Atlanta</span>
+            <div className="flex items-center gap-7 lg:gap-9">
+              <NavLinks />
+              <LocationSelector />
+            </div>
           </div>
         </header>
 
@@ -63,7 +66,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="relative mx-auto mt-6 flex h-44 w-52 flex-col items-center justify-end pb-5">
             <ArchLine className="absolute inset-0 h-full w-full" />
             <Wordmark className="text-2xl" />
-            <p className="mt-2 text-xs text-muted">Atlanta, Georgia</p>
+            <p className="mt-2 text-xs text-muted">
+              {cityFullName(CURRENT_CITY)}
+            </p>
           </div>
           <p className="mt-7 font-display text-lg italic text-charcoal">
             Your city. Your plans. Your LIZT.
