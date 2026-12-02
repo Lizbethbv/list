@@ -10,7 +10,6 @@ import { categoryColor } from "@/lib/calendar-themes";
 import { CATEGORIES } from "@/lib/categories";
 import {
   formatVenue,
-  formatWhen,
   isMultiDay,
   listingCategories,
   useToday,
@@ -54,6 +53,74 @@ function sameDay(a: Date, b: Date) {
   return dateKey(a) === dateKey(b);
 }
 
+// Event times are Atlanta times, wherever the visitor is.
+const TIME_ZONE = "America/New_York";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const atlantaParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+// The Atlanta date of a moment, as YYYY-MM-DD (same format as dateKey).
+function atlantaDateKey(value: Date) {
+  const parts = Object.fromEntries(
+    atlantaParts.formatToParts(value).map((part) => [part.type, part.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+// The Atlanta dates an event appears on. Events without an end, or shorter
+// than a day (including late nights past midnight), stay on their start date.
+function eventDateRange(event: CalendarEvent) {
+  const start = atlantaDateKey(new Date(event.start_at ?? ""));
+  if (!event.end_at || !isMultiDay(event)) return { start, end: start };
+  // A run ending exactly at midnight doesn't include that next day.
+  const end = atlantaDateKey(new Date(new Date(event.end_at).getTime() - 1));
+  return { start, end };
+}
+
+// Long seasonal runs, like a holiday light show, get an "Ongoing" label.
+function isOngoing(event: CalendarEvent) {
+  if (!event.start_at || !event.end_at) return false;
+  return (
+    new Date(event.end_at).getTime() - new Date(event.start_at).getTime() >=
+    7 * DAY_MS
+  );
+}
+
+function shortAtlantaDate(value: string) {
+  return new Date(value).toLocaleDateString("en-US", {
+    timeZone: TIME_ZONE,
+    month: "short",
+    day: "numeric",
+  });
+}
+
+// Card date text: a range for multi-day runs, otherwise day and time.
+function formatEventWhen(event: CalendarEvent, today: Date) {
+  if (!event.start_at) return "Date to be announced";
+
+  if (event.end_at && isMultiDay(event)) {
+    const { start, end } = eventDateRange(event);
+    const todayKey = dateKey(today);
+    return start <= todayKey && end >= todayKey
+      ? `Now through ${shortAtlantaDate(event.end_at)}`
+      : `${shortAtlantaDate(event.start_at)} – ${shortAtlantaDate(event.end_at)}`;
+  }
+
+  return new Date(event.start_at).toLocaleString("en-US", {
+    timeZone: TIME_ZONE,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function startOfWeek(date: Date) {
   const result = new Date(date);
   result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
@@ -64,6 +131,7 @@ function startOfWeek(date: Date) {
 function formatTime(value: string | null) {
   if (!value) return "";
   return new Date(value).toLocaleTimeString("en-US", {
+    timeZone: TIME_ZONE,
     hour: "numeric",
     minute: "2-digit",
   });
@@ -163,12 +231,29 @@ function Calendar({ today }: { today: Date }) {
     return date;
   });
 
+  // Each event's Atlanta date range, worked out once per load or filter.
+  const datedEvents = useMemo(
+    () =>
+      filteredEvents
+        .filter((event) => event.start_at)
+        .map((event) => ({
+          event,
+          ...eventDateRange(event),
+          multiDay: isMultiDay(event),
+          // Day order: single-day 0, short multi-day 1, 7+ day runs 2.
+          rank: !isMultiDay(event) ? 0 : isOngoing(event) ? 2 : 1,
+        })),
+    [filteredEvents]
+  );
+
   function eventsForDay(date: Date) {
-    return filteredEvents.filter(
-      (event) =>
-        event.start_at &&
-        sameDay(new Date(event.start_at), date)
-    );
+    const key = dateKey(date);
+    // One-off events first, then short runs, then long seasonal runs, so
+    // the long runs don't crowd out busy days. Start-time order otherwise.
+    return datedEvents
+      .filter(({ start, end }) => start <= key && end >= key)
+      .sort((a, b) => a.rank - b.rank)
+      .map((item) => item.event);
   }
 
   function dayLabel(date: Date) {
@@ -186,24 +271,24 @@ function Calendar({ today }: { today: Date }) {
     usedCategories.has(category)
   );
 
-  const periodStart = view === "Week" ? weekStart : monthStart;
+  const monthStartKey = dateKey(monthStart);
+  const monthEndKey = dateKey(monthEnd);
 
-  // Multi-day events that began earlier but overlap this period. They sit in
-  // their own list because we only know the run, not which days are open.
-  const ongoingEvents = filteredEvents.filter(
-    (event) =>
-      event.start_at &&
-      event.end_at &&
-      isMultiDay(event) &&
-      new Date(event.start_at) < periodStart &&
-      new Date(event.end_at) >= periodStart
-  );
+  // Agenda only: multi-day events that began in an earlier month but run
+  // into this one. Month and Week already show them on each of their days.
+  const ongoingEvents =
+    view === "Agenda"
+      ? datedEvents
+          .filter(
+            ({ start, end, multiDay }) =>
+              multiDay && start < monthStartKey && end >= monthStartKey
+          )
+          .map((item) => item.event)
+      : [];
 
-  const monthEvents = filteredEvents.filter((event) => {
-    if (!event.start_at) return false;
-    const date = new Date(event.start_at);
-    return date >= monthStart && date < monthEnd;
-  });
+  const monthEvents = datedEvents
+    .filter(({ start }) => start >= monthStartKey && start < monthEndKey)
+    .map((item) => item.event);
 
   function changePeriod(direction: number) {
     setCurrentDate((previous) => {
@@ -265,11 +350,15 @@ function Calendar({ today }: { today: Date }) {
           <h3 className="mt-1.5 line-clamp-2 type-card">{event.title}</h3>
           <span className="mt-1 block text-sm text-charcoal">
             {isMultiDay(event) || view === "Agenda"
-              ? formatWhen(event, today)
+              ? formatEventWhen(event, today)
               : formatTime(event.start_at)}
           </span>
-          {running && (
-            <span className="block text-sm text-gold-deep">Check dates</span>
+          {isOngoing(event) ? (
+            <span className="block text-sm text-gold-deep">Ongoing</span>
+          ) : (
+            running && (
+              <span className="block text-sm text-gold-deep">Check dates</span>
+            )
           )}
           <span className="block truncate text-sm text-muted">
             {formatVenue(event)}
@@ -558,8 +647,7 @@ function Calendar({ today }: { today: Date }) {
               <section className="mt-12">
                 <h2 className="type-section">Still running</h2>
                 <p className="mt-2 text-sm text-muted">
-                  Began earlier and continues into this{" "}
-                  {view === "Week" ? "week" : "month"}.
+                  Began earlier and continues into this month.
                 </p>
                 <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
                   {ongoingEvents.map((event) => eventCard(event, true))}
